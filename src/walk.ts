@@ -15,7 +15,7 @@ export interface WalkOptions {
 
 export const DefaultExcludes = ["**/node_modules/**", "**/.git/**"];
 
-/** Minimal glob → RegExp: `**` any path, `*` within a segment, `?` one char. Matched against "/"-separated paths. */
+/** Minimal glob → RegExp: `**` any path, `*` within a segment, `?` one char. Case-insensitive. Matched against "/"-separated paths. */
 export function globToRegExp(glob: string): RegExp {
   let re = "";
   for (let i = 0; i < glob.length; i++) {
@@ -30,7 +30,7 @@ export function globToRegExp(glob: string): RegExp {
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
   // A glob without a slash matches the base name anywhere.
-  return glob.includes("/") ? new RegExp(`^(?:.*/)?${re}$`) : new RegExp(`(?:^|/)${re}$`);
+  return glob.includes("/") ? new RegExp(`^(?:.*/)?${re}$`, "i") : new RegExp(`(?:^|/)${re}$`, "i");
 }
 
 const toPosix = (p: string) => p.split(sep).join("/");

@@ -3,7 +3,38 @@
 `aiscrub` finds AI-generation metadata in any file ExifTool can read, and removes it in place after making a backup.
 It is a command-line tool built on a TypeScript library, and it uses [`exiftool-vendored`](https://github.com/photostructure/exiftool-vendored.js), which bundles ExifTool.
 
-## Setup
+## Easiest way: the menu
+
+You don't need to know any commands. The menu asks questions one at a time, and pressing Enter on its own picks the suggested answer.
+
+1. Install [Node.js](https://nodejs.org) version 22 or newer (one time only).
+2. Download this project and unzip it. On GitHub: **Code → Download ZIP**.
+3. Double-click the launcher for your system:
+   - **Mac:** `aiscrub-menu.command`. The first time, macOS may say it can't be opened. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
+   - **Windows:** `aiscrub-menu.cmd`. If Windows SmartScreen appears, click **More info → Run anyway**.
+
+The first launch sets itself up, which takes about a minute and needs an internet connection. After that, the menu opens straight away.
+
+From a terminal, the same menu opens with `aiscrub` on its own, with `aiscrub menu`, or with `npm run menu`.
+
+```
+What would you like to do?
+  1) Check files for AI metadata  changes nothing
+  2) Remove AI metadata  keeps everything else; backs up first
+  3) Remove ALL metadata  keeps only rotation and colour profile
+  4) Undo: put the original files back  from the backups
+  5) Show what it looks for
+  6) Quit
+Choose 1-6 [Enter = 1]:
+```
+
+- **Choosing files:** when it asks which file or folder, drag it into the window and press Enter. You can add more than one.
+- **Before anything changes:** it offers to back up each original first (on by default) and shows a preview. Files are only changed if you answer **y** to "Go ahead?".
+- **Undoing:** menu option 4 puts the original files back.
+- **Learning the commands:** every step prints the command it runs (`Running: aiscrub clean -r "…"`), so you can reuse it in a terminal later.
+- **Quitting:** press Ctrl+C at any question.
+
+## Setup (terminal)
 
 Prerequisites: Node 22 or newer. On Linux and macOS, `perl` must be on the PATH (ExifTool is a Perl program). Windows uses the bundled `exiftool.exe`.
 
@@ -16,7 +47,7 @@ npm link        # optional: puts `aiscrub` on your PATH
 
 A global `npm i -g exiftool-vendored` doesn't help here. Node never loads global packages through `import`, so this project installs its own copy, and your global one stays as it is.
 
-To check the setup, run `npm test`. It should end with `# pass 22` and `# fail 0`.
+To check the setup, run `npm test`. It should end with `# pass 29` and `# fail 0`.
 
 ## What it detects
 
@@ -45,7 +76,7 @@ Options:
 
 - `-c, --category c2pa,gen-params` acts only on these categories.
 - `--min-confidence high` acts only on definite AI metadata.
-- `--include "*.png"` and `--exclude "drafts/**"` filter the files (each can be repeated).
+- `--include "*.png,*.jpg"` and `--exclude "drafts/**"` filter the files. Each takes a comma list or can be repeated, and matching ignores upper/lower case.
 - `--strip-all` removes **all** metadata except `--keep` (default `Orientation,ICC_Profile`), whether or not AI metadata was found.
 - `--json` gives machine-readable output.
 - `--config file.json` loads a config file. Without it, `./aiscrub.config.json` is used if present; see `aiscrub.config.example.json`.
@@ -116,6 +147,9 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `src/scrubber.ts` | scan, plan, backup, write, verify and roll back |
 | `src/exiftoolConfig.ts` | ExifTool config for the PNG keywords |
 | `src/capabilities.ts` | which formats are writable, C2PA support, format caveats |
-| `src/cli.ts` | the `aiscrub` command |
+| `src/run.ts` | the `aiscrub` command (argument parsing and output) |
+| `src/menu.ts` | the step-by-step menu, which builds and runs `aiscrub` commands |
+| `src/cli.ts` | entry point |
+| `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers (macOS, Windows) |
 | `test/` | `node:test` suites |
 | `test/fixtures/c2pa-CA.jpg` | Content Credentials sample from the [c2pa-rs](https://github.com/contentauth/c2pa-rs) test fixtures (MIT/Apache-2.0) |

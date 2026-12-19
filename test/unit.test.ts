@@ -109,3 +109,7 @@ test("ExifTool config defines PNG keywords and rejects unsafe ones", () => {
   assert.throws(() => buildExiftoolConfig({ "x'; system('id'); '": "X" }), /Invalid PNG keyword/);
   assert.throws(() => buildExiftoolConfig({ ok: "Bad Name" }), /Invalid ExifTool tag name/);
 });
+
+test("globs are case-insensitive so phone exports like IMG_1.JPG match *.jpg", () => {
+  assert.ok(globToRegExp("*.jpg").test("DCIM/IMG_1.JPG"));
+});

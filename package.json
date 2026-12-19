@@ -16,13 +16,16 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "aiscrub-menu.command",
+    "aiscrub-menu.cmd"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "menu": "node dist/cli.js menu",
     "test": "npm run build && tsc -p tsconfig.test.json && node --test --test-concurrency=1 dist-test/*.test.js"
   },
   "dependencies": {
