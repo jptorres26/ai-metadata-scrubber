@@ -1,0 +1,31 @@
+{
+  "categories": ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels"],
+  "minConfidence": "low",
+  "disableRules": [],
+  "keep": ["Orientation", "ICC_Profile"],
+  "backupSuffix": ".aiscrub.bak",
+  "preserveFileDate": true,
+  "verifyPixels": true,
+  "concurrency": 4,
+  "pngKeywords": {
+    "my_tool_meta": "My_tool_meta"
+  },
+  "rules": [
+    {
+      "id": "my-tool-png",
+      "category": "gen-params",
+      "description": "Generation data written by my in-house tool",
+      "confidence": "high",
+      "match": { "group": "^PNG:", "tag": "^My_tool_meta$" },
+      "removal": "tag"
+    },
+    {
+      "id": "studio-ai-keyword",
+      "category": "ai-labels",
+      "description": "Keyword our DAM adds to AI images",
+      "confidence": "medium",
+      "match": { "tag": "^(Subject|Keywords)$", "value": "^gen-asset$" },
+      "removal": "list-item"
+    }
+  ]
+}

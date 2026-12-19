@@ -1,0 +1,12 @@
+export { Scrubber, mapOrdered } from "./scrubber.js";
+export type { FileScan, CleanOptions, CleanStatus, FileCleanResult, RestoreResult } from "./scrubber.js";
+export { BuiltinRules, BuiltinCategories, AiPngKeywords, AiGeneratorPattern } from "./rules/builtin.js";
+export type { Rule, RuleMatch, Removal, Confidence } from "./rules/types.js";
+export { matchTags, compileRule, parseKey, toTagValues } from "./scan.js";
+export type { Finding, TagValue } from "./scan.js";
+export { loadConfigFile, mergeOptions, validateOptions, Defaults } from "./config.js";
+export type { ScrubberOptions } from "./config.js";
+export { walk, globToRegExp } from "./walk.js";
+export type { WalkOptions } from "./walk.js";
+export { createBackup, restoreBackup, DefaultBackupSuffix } from "./backup.js";
+export { PixelWatermarkNote, c2paDeletable, writableExtensions } from "./capabilities.js";

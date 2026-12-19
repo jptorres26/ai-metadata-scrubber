@@ -1,0 +1,36 @@
+{
+  "name": "ai-metadata-scrubber",
+  "version": "0.1.0",
+  "description": "Scan files for AI-generation metadata (C2PA, IPTC DigitalSourceType, generator tags, prompt chunks) and remove it with exiftool-vendored.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "aiscrub": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test --test-concurrency=1 dist-test/*.test.js"
+  },
+  "dependencies": {
+    "exiftool-vendored": "^39.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT"
+}
