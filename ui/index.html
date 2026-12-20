@@ -55,8 +55,9 @@
             <label class="radio"><input type="radio" name="scope" value="pick"> Let me pick</label>
             <div id="cat-list" class="cats" hidden></div>
           </fieldset>
-          <label class="check"><input id="opt-backup" type="checkbox" checked> Keep a backup of each original <span class="muted">(recommended, lets you undo)</span></label>
+          <label class="check"><input id="opt-backup" type="checkbox" checked> <span>Keep a backup of each original <span class="muted">(recommended, lets you undo)</span></span></label>
           <p id="backup-warning" class="notice warn" hidden>Without backups, changes can't be undone.</p>
+          <label class="check"><input id="opt-report" type="checkbox" checked> <span>Make a report I can save <span class="muted">(what was found and done, with a SHA-256 fingerprint of each file before and after)</span></span></label>
         </li>
 
         <li class="card">
@@ -77,6 +78,7 @@
           <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
         </div>
         <p id="summary" class="summary"></p>
+        <p id="report-links" class="report-links" hidden></p>
         <div id="confirm-bar" class="confirm" hidden>
           <p id="confirm-text"></p>
           <div class="actions">

@@ -10,3 +10,5 @@ export { walk, globToRegExp } from "./walk.js";
 export type { WalkOptions } from "./walk.js";
 export { createBackup, restoreBackup, DefaultBackupSuffix } from "./backup.js";
 export { PixelWatermarkNote, c2paDeletable, writableExtensions } from "./capabilities.js";
+export { scanWithEvidence, cleanWithEvidence, evidenceMeta, renderEvidence, writeEvidence, fingerprint, toCsv, toHtml, csvCell } from "./evidence.js";
+export type { EvidenceEntry, EvidenceMeta, EvidenceFormat } from "./evidence.js";

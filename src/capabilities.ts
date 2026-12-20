@@ -71,20 +71,17 @@ export function c2paDeletable(fileType: string | undefined): boolean {
 }
 
 /** Format-specific caveats shown with scan/clean results. */
-export function formatNotes(fileType: string | undefined, writable: boolean): string[] {
+export function formatNotes(fileType: string | undefined, writable: boolean, opts: { cleaner?: string; purgePdf?: boolean } = {}): string[] {
   const notes: string[] = [];
   const ft = (fileType ?? "").toUpperCase();
   if (!writable) {
-    notes.push("ExifTool can read but not write this format: scan only, nothing can be removed with this tool.");
+    notes.push("ExifTool can read but not write this format, and there is no built-in cleaner for it: scan only.");
   }
-  if (ft === "PDF") {
+  if (ft === "PDF" && !opts.purgePdf) {
     notes.push(
       "PDF: ExifTool saves edits as an incremental update, so removed metadata stays recoverable inside the file. " +
-        "Rewrite the PDF afterwards (for example `qpdf in.pdf out.pdf`) to drop it for good.",
+        "Leave PDF purging on (the default) to rewrite the file without it.",
     );
-  }
-  if (["DOCX", "XLSX", "PPTX", "DOCM", "XLSM", "PPTM"].includes(ft)) {
-    notes.push("Office documents are read-only to ExifTool: remove properties in the Office app (File > Info > Inspect Document).");
   }
   return notes;
 }

@@ -1,5 +1,5 @@
 {
-  "categories": ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels"],
+  "categories": ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels", "code-built", "office-build"],
   "minConfidence": "low",
   "disableRules": [],
   "keep": ["Orientation", "ICC_Profile"],
@@ -7,6 +7,10 @@
   "preserveFileDate": true,
   "verifyPixels": true,
   "concurrency": 4,
+  "formatCleaners": true,
+  "purgePdf": true,
+  "c2paDetails": true,
+  "scanArchives": true,
   "pngKeywords": {
     "my_tool_meta": "My_tool_meta"
   },

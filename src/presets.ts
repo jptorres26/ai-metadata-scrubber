@@ -12,12 +12,29 @@ export const FileTypePresets: FileTypePreset[] = [
   {
     id: "images",
     label: "Photos and images",
-    hint: "JPG, PNG, WebP, HEIC, AVIF, TIFF, DNG, GIF",
-    include: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.heic", "*.heif", "*.avif", "*.tif", "*.tiff", "*.dng", "*.gif"],
+    hint: "JPG, PNG, WebP, HEIC, AVIF, TIFF, DNG, GIF, SVG",
+    include: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.heic", "*.heif", "*.avif", "*.tif", "*.tiff", "*.dng", "*.gif", "*.svg"],
   },
-  { id: "videos", label: "Videos", hint: "MP4, MOV, M4V", include: ["*.mp4", "*.mov", "*.m4v"] },
+  {
+    id: "videos",
+    label: "Videos",
+    hint: "MP4, MOV, MKV, WebM, AVI and more",
+    include: ["*.mp4", "*.mov", "*.m4v", "*.mkv", "*.webm", "*.avi", "*.wmv", "*.asf", "*.flv", "*.mpg", "*.mpeg", "*.ts", "*.m2ts", "*.mts", "*.ogv"],
+  },
   { id: "pdf", label: "PDF documents", include: ["*.pdf"] },
-  { id: "audio", label: "Audio", hint: "check only for most formats", include: ["*.mp3", "*.wav", "*.m4a", "*.flac", "*.ogg"] },
+  {
+    id: "documents",
+    label: "Office documents, e-books and web pages",
+    hint: "Word, Excel, PowerPoint, OpenDocument, EPUB, HTML",
+    include: ["*.docx", "*.docm", "*.dotx", "*.xlsx", "*.xlsm", "*.xltx", "*.pptx", "*.pptm", "*.potx", "*.odt", "*.ods", "*.odp", "*.odg", "*.epub", "*.html", "*.htm"],
+  },
+  {
+    id: "audio",
+    label: "Audio",
+    hint: "MP3, WAV, FLAC, Ogg, Opus, M4A, AIFF and more",
+    include: ["*.mp3", "*.wav", "*.m4a", "*.m4b", "*.aac", "*.flac", "*.ogg", "*.oga", "*.opus", "*.aiff", "*.aif", "*.aifc", "*.wma", "*.wv"],
+  },
+  { id: "archives", label: "ZIP archives", hint: "checks the files inside", include: ["*.zip"] },
 ];
 
 export interface CategoryInfo {

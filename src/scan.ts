@@ -4,7 +4,7 @@ import { ConfidenceRank, type Confidence, type Removal, type Rule, type RuleMatc
 const IgnoredFamily0 = new Set(["SourceFile", "File", "ExifTool", "Composite", "errors", "warnings"]);
 
 export interface TagValue {
-  /** Key as returned by ExifTool with -G0:1, e.g. "EXIF:IFD0:Software" or "PNG:Parameters". */
+  /** Key as returned by ExifTool with -G0:1:4, e.g. "EXIF:IFD0:Software", "PNG:Parameters", "XMP:XMP-dc:Copy1:Description". */
   key: string;
   family0: string;
   family1: string;
@@ -29,6 +29,13 @@ export interface Finding {
   matchedItems?: string[];
   /** For collapsed rules: how many tags the finding covers. */
   tagCount?: number;
+  /**
+   * The tag's full value(s) as text. Cleaners for formats ExifTool cannot write
+   * (Office, MP3, FLAC, SVG, ...) find the entry to remove by this value.
+   */
+  values?: string[];
+  /** For files inside a .zip archive: the member's path in the archive. */
+  member?: string;
 }
 
 interface CompiledMatch {
@@ -62,7 +69,9 @@ export function compileRule(rule: Rule): CompiledRule {
 
 function tagMatches(m: CompiledMatch, t: TagValue, strings: string[]): string[] | undefined {
   if (m.group && !m.group.test(`${t.family0}:${t.family1}`)) return undefined;
-  if (!m.tag.test(t.name)) return undefined;
+  // ExifTool names XMP inside an SVG <metadata> block "SvgMetadata<Tag>": match it by the plain tag name too.
+  const plain = t.name.startsWith("SvgMetadata") && t.name.length > 11 ? t.name.slice(11) : undefined;
+  if (!m.tag.test(t.name) && !(plain && m.tag.test(plain))) return undefined;
   if (!m.value) return [];
   const hits = strings.filter((s) => m.value!.test(s));
   return hits.length ? hits : undefined;
@@ -70,7 +79,8 @@ function tagMatches(m: CompiledMatch, t: TagValue, strings: string[]): string[] 
 
 /** Splits an ExifTool `-G0:1` key ("EXIF:IFD0:Software", "PNG:Parameters") into its parts. */
 export function parseKey(key: string): Omit<TagValue, "value"> {
-  const parts = key.split(":");
+  // Family-4 "CopyN" marks the 2nd, 3rd, ... instance of a duplicate tag: not part of the group.
+  const parts = key.split(":").filter((p, i, a) => !(i > 0 && i < a.length - 1 && /^Copy\d+$/.test(p)));
   if (parts.length >= 3) {
     return { key, family0: parts[0]!, family1: parts.slice(1, -1).join(":"), name: parts.at(-1)! };
   }
@@ -161,6 +171,7 @@ export function matchTags(tags: TagValue[], rules: CompiledRule[]): Finding[] {
         removal,
         removeGroup: rule.removeGroup,
         matchedItems: removal === "list-item" ? matchedItems : undefined,
+        values: strings,
       });
       break;
     }

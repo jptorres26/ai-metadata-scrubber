@@ -1,0 +1,42 @@
+name: test
+
+# Runs only when started by hand (Actions tab > test > Run workflow), because a private
+# repository's runs use the account's Actions minutes, and macOS minutes count 10x.
+# To run on every push and pull request as well, add under "on:":
+#   push:
+#     branches: [main]
+#   pull_request:
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: "Which systems to test on"
+        type: choice
+        default: all
+        options: [all, linux, macos, windows]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.systems == 'linux' && '["ubuntu-latest"]' || inputs.systems == 'macos' && '["macos-latest"]' || inputs.systems == 'windows' && '["windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Optional: ffmpeg lets the audio/video tests run (they are skipped without it).
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test

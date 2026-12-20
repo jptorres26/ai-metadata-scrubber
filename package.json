@@ -33,11 +33,19 @@
     "ui": "node dist/cli.js ui"
   },
   "dependencies": {
-    "exiftool-vendored": "^39.6.0"
+    "@cantoo/pdf-lib": "^2.11.1",
+    "exiftool-vendored": "^39.6.0",
+    "fast-xml-parser": "^5.12.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "typescript": "^5.9.3"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "unzipper": "^0.12.5"
+  },
+  "optionalDependencies": {
+    "@contentauth/c2pa-node": "^0.12.5"
+  }
 }

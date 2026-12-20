@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { exists } from "./backup.js";
 import { PixelWatermarkNote } from "./capabilities.js";
 import { loadConfigFile, mergeOptions, type ScrubberOptions } from "./config.js";
+import { cleanWithEvidence, evidenceFormat, evidenceMeta, scanWithEvidence, writeEvidence, type EvidenceEntry } from "./evidence.js";
 import { bold, dim, formatClean, formatRestore, formatRules, formatScan, red } from "./report.js";
 import type { Confidence } from "./rules/types.js";
 import { mapOrdered, Scrubber, type FileCleanResult, type FileScan, type RestoreResult } from "./scrubber.js";
@@ -45,10 +46,12 @@ Restore:
 
 Output:
       --json                 machine-readable output
+      --report <file>        also save an evidence report (scan/clean): .html, .csv or .json, with each
+                             file's SHA-256 before and after, findings, outcome and times
   -y, --yes                  answer yes to confirmations
   -h, --help
 
-Exit codes: 0 nothing found / all clean, 1 findings or something left behind, 2 errors.
+Exit codes: 0 nothing found / all clean, 1 findings or something left behind, 2 errors or files not fully checked.
 Backups are written next to each file as <name>${".aiscrub.bak"}.
 `;
 
@@ -85,6 +88,7 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
       "no-preserve-date": { type: "boolean" },
       "delete-backup": { type: "boolean" },
       json: { type: "boolean" },
+      report: { type: "string" },
       yes: { type: "boolean", short: "y" },
       help: { type: "boolean", short: "h" },
       port: { type: "string" },
@@ -104,6 +108,19 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
   if (command !== "rules" && command !== "ui" && paths.length === 0) {
     process.stderr.write(`aiscrub ${command}: give at least one file or directory.\n`);
     return 2;
+  }
+
+  if (v.report !== undefined) {
+    if (command !== "scan" && command !== "clean") {
+      process.stderr.write("--report works with scan and clean.\n");
+      return 2;
+    }
+    try {
+      evidenceFormat(v.report);
+    } catch (err) {
+      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+      return 2;
+    }
   }
 
   const configPath = v.config ?? ((await exists("aiscrub.config.json")) ? "aiscrub.config.json" : undefined);
@@ -170,21 +187,45 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     const files = command === "restore" ? scrubber.restoreTargets(paths, walkOptions) : scrubber.files(paths, walkOptions);
     const n = scrubber.options.concurrency;
     const results: (FileScan | FileCleanResult | RestoreResult)[] = [];
+    const evidence: EvidenceEntry[] = [];
+    const reportPath = v.report;
     let exit = 0;
 
     if (command === "scan") {
+      const failed = (f: string, err: unknown): FileScan => ({ file: f, writable: false, exifWritable: false, findings: [], notes: [], error: errText(err) });
       const scanSafe = (f: string): Promise<FileScan> =>
-        scrubber.scanFile(f).catch((err) => ({ file: f, writable: false, findings: [], notes: [], error: errText(err) }));
+        reportPath
+          ? scanWithEvidence(scrubber, f).then(
+              ({ result, entry }) => (evidence.push(entry), result),
+              (err) => {
+                const r = failed(f, err);
+                const at = new Date().toISOString();
+                evidence.push({ file: f, command: "scan", status: "unreadable", startedAt: at, finishedAt: at, findings: [], notes: [], error: r.error });
+                return r;
+              },
+            )
+          : scrubber.scanFile(f).catch((err) => failed(f, err));
       for await (const r of mapOrdered(files, n, scanSafe)) {
         results.push(r);
         if (r.findings.length) exit = Math.max(exit, 1);
-        if (r.error && !r.findings.length) exit = 2; // could not read: not the same as clean
+        if ((r.error || r.incomplete) && !r.findings.length) exit = 2; // could not read (all of) it: not the same as clean
         if (!v.json) process.stdout.write(formatScan(r) + "\n");
       }
     } else if (command === "clean") {
       const opts = { stripAll: v["strip-all"], dryRun: v["dry-run"], backup: !v["no-backup"], force: v.force };
+      const failed = (f: string, err: unknown): FileCleanResult => ({ file: f, status: "error", before: [], remaining: [], actions: [], notes: [], error: errText(err) });
       const cleanSafe = (f: string): Promise<FileCleanResult> =>
-        scrubber.cleanFile(f, opts).catch((err) => ({ file: f, status: "error" as const, before: [], remaining: [], actions: [], notes: [], error: errText(err) }));
+        reportPath
+          ? cleanWithEvidence(scrubber, f, opts).then(
+              ({ result, entry }) => (evidence.push(entry), result),
+              (err) => {
+                const r = failed(f, err);
+                const at = new Date().toISOString();
+                evidence.push({ file: f, command: "clean", status: "error", startedAt: at, finishedAt: at, findings: [], notes: [], error: r.error });
+                return r;
+              },
+            )
+          : scrubber.cleanFile(f, opts).catch((err) => failed(f, err));
       for await (const r of mapOrdered(files, n, cleanSafe)) {
         results.push(r);
         if (r.status === "error") exit = 2;
@@ -206,6 +247,22 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
       if (!v.json) process.stderr.write(`${dim("skipped")} ${s.path}: ${s.reason}\n`);
     }
     hooks.onResults?.(command, results);
+    if (reportPath) {
+      // Same order as the files were listed.
+      const order = new Map(results.map((r, i) => [r.file, i]));
+      evidence.sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0));
+      const meta = await evidenceMeta(scrubber, command, {
+        stripAll: v["strip-all"], dryRun: v["dry-run"], backup: command === "clean" ? !v["no-backup"] : undefined,
+        categories: split(v.category), minConfidence: v["min-confidence"], disableRules: split(v["disable-rule"]),
+      });
+      try {
+        await writeEvidence(reportPath, meta, evidence);
+        (v.json ? process.stderr : process.stdout).write(`${dim("report saved:")} ${reportPath}\n`);
+      } catch (err) {
+        process.stderr.write(`${red("Could not save the report:")} ${errText(err)}\n`);
+        exit = 2;
+      }
+    }
     if (v.json) {
       process.stdout.write(JSON.stringify({ command, results, skipped }, null, 2) + "\n");
     } else if (command !== "restore") {
@@ -221,8 +278,9 @@ function summary(command: string, results: (FileScan | FileCleanResult)[]): stri
   if (command === "scan") {
     const rs = results as FileScan[];
     const hit = rs.filter((r) => r.findings.length).length;
-    const errs = rs.filter((r) => r.error && !r.findings.length).length;
-    return `\n${bold(`${rs.length} file(s) scanned`)}: ${hit} with AI metadata${errs ? `, ${errs} unreadable` : ""}.\n${dim(PixelWatermarkNote)}`;
+    const errs = rs.filter((r) => r.error && !r.incomplete && !r.findings.length).length;
+    const part = rs.filter((r) => r.incomplete && !r.findings.length).length;
+    return `\n${bold(`${rs.length} file(s) scanned`)}: ${hit} with AI metadata${errs ? `, ${errs} unreadable` : ""}${part ? `, ${part} not fully checked` : ""}.\n${dim(PixelWatermarkNote)}`;
   }
   const rs = results as FileCleanResult[];
   const count = (s: string) => rs.filter((r) => r.status === s).length;

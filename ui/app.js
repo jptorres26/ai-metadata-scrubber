@@ -220,7 +220,11 @@ function setupOptions() {
     r.addEventListener("change", () => ($("cat-list").hidden = scope() !== "pick"));
   }
   $("opt-backup").addEventListener("change", () => ($("backup-warning").hidden = $("opt-backup").checked));
-  $("footnote").textContent = `${info.watermarkNote} Uses ExifTool ${info.exiftool}.`;
+  const extras = [
+    info.ffmpeg ? "ffmpeg found (AIFF, WMA, FLV and other formats can be cleaned)" : "ffmpeg not installed (AIFF, WMA, FLV and similar files can only be checked)",
+    info.c2paReader ? "Content Credentials reader on" : "Content Credentials reader not installed (C2PA is still found and removed)",
+  ];
+  $("footnote").textContent = `${info.watermarkNote} Uses ExifTool ${info.exiftool}; ${extras.join("; ")}.`;
 }
 
 function scope() {
@@ -234,6 +238,7 @@ function buildRequest(action, extra) {
     recursive: $("opt-recursive").checked,
     types: $("opt-types").value,
     backup: $("opt-backup").checked,
+    report: $("opt-report").checked,
     dryRun: false,
     deleteBackup: false,
     ...extra,
@@ -308,6 +313,8 @@ function startResults(title) {
   $("results").hidden = false;
   $("results-title").textContent = title;
   $("summary").textContent = "Working…";
+  $("report-links").hidden = true;
+  $("report-links").replaceChildren();
   $("confirm-bar").hidden = true;
   $("result-list").replaceChildren();
   $("skip-list").replaceChildren();
@@ -351,6 +358,7 @@ async function doScan() {
       $("result-list").append(renderResult(r));
     }, onSkip);
     $("summary").textContent = summarize("scan", done, n);
+    showReportLinks(done);
   } catch (err) {
     if (!(err instanceof NotSignedIn)) showError(err.message);
   }
@@ -373,7 +381,7 @@ async function doChange(action) {
   let planned = 0;
   let n = 0;
   try {
-    const done = await runStream({ ...req, dryRun: true }, (r) => {
+    const done = await runStream({ ...req, dryRun: true, report: false }, (r) => {
       n++;
       if (r.status === "planned") planned++;
       $("summary").textContent = `Looked at ${n} file${n === 1 ? "" : "s"}…`;
@@ -421,9 +429,20 @@ async function runReal(action, req) {
       $("result-list").append(renderResult(r));
     }, onSkip);
     $("summary").textContent = summarize(action, done, n);
+    showReportLinks(done);
   } catch (err) {
     if (!(err instanceof NotSignedIn)) showError(err.message);
   }
+}
+
+/** Links to save the run's evidence report (the server keeps the last few). */
+function showReportLinks(done) {
+  if (!done.reportId) return;
+  const box = $("report-links");
+  const link = (format, label) =>
+    el("a", { href: `/api/report?id=${encodeURIComponent(done.reportId)}&format=${format}`, download: "" }, label);
+  box.replaceChildren("Save the report: ", link("html", "web page (.html)"), " · ", link("csv", "spreadsheet (.csv)"), " · ", link("json", "data (.json)"));
+  box.hidden = false;
 }
 
 function plural(n, one, many) {
@@ -436,6 +455,7 @@ function summarize(action, done, n) {
   if (action === "scan") {
     if (c.found) parts.push(`${plural(c.found, "file")} with AI metadata`);
     if (c.none) parts.push(`${plural(c.none, "file")} without`);
+    if (c.incomplete) parts.push(`${plural(c.incomplete, "file")} not fully checked`);
     if (c.unreadable) parts.push(`${plural(c.unreadable, "file")} couldn't be read`);
   } else if (action === "restore") {
     if (c.restored) parts.push(`${plural(c.restored, "original")} put back`);
@@ -461,6 +481,7 @@ const Badges = {
   scanFound: ["AI metadata found", "bad"],
   scanNone: ["No AI metadata", "ok"],
   scanError: ["Couldn't read", "warn"],
+  scanIncomplete: ["Not fully checked", "warn"],
   "nothing-found": ["Nothing to remove", "ok"],
   cleaned: ["Cleaned", "ok"],
   partial: ["Partly cleaned", "warn"],
@@ -512,10 +533,12 @@ function renderResult(r) {
   const li = el("li");
   if (!("status" in r)) {
     // scan
-    const key = r.findings.length ? "scanFound" : r.error ? "scanError" : "scanNone";
+    const key = r.findings.length ? "scanFound" : r.incomplete ? "scanIncomplete" : r.error ? "scanError" : "scanNone";
     li.append(fileLine(r.file, key, r.findings.length || undefined));
     if (r.findings.length) li.append(el("details", null, el("summary", null, "What was found"), findingsTable(r.findings)));
     if (r.findings.length && !r.writable) li.append(el("p", { className: "note" }, "This file type can only be checked, not changed."));
+    const inc = r.incomplete && `Not fully checked: ${r.incomplete}.`;
+    if (inc && !(r.notes || []).some((n) => n.toLowerCase().includes(r.incomplete.toLowerCase()))) li.append(el("p", { className: "note" }, inc));
   } else if (r.status === "restored" || r.status === "no-backup" || (r.status === "error" && !("before" in r))) {
     li.append(fileLine(r.file, r.status));
   } else {

@@ -9,6 +9,8 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { exists } from "../backup.js";
+import { loadC2pa } from "../formats/c2pa.js";
+import { cleanWithEvidence, evidenceMeta, renderEvidence, scanStatus, scanWithEvidence, type EvidenceEntry, type EvidenceFormat, type EvidenceMeta } from "../evidence.js";
 import { PixelWatermarkNote } from "../capabilities.js";
 import { mergeOptions, type ScrubberOptions } from "../config.js";
 import { CategoryInfos, FileTypePresets } from "../presets.js";
@@ -59,6 +61,8 @@ interface RunRequest {
   backup: boolean;
   dryRun: boolean;
   deleteBackup: boolean;
+  /** Keep an evidence report (SHA-256 before/after) for download. */
+  report: boolean;
 }
 
 class HttpError extends Error {
@@ -77,6 +81,7 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
   const uploadRoot = await mkdtemp(join(tmpdir(), "aiscrub-ui-"));
   const uploads = new Map<string, { path: string; name: string }>();
   let busy = false;
+  const reports = new Map<string, { meta: EvidenceMeta; entries: EvidenceEntry[] }>();
   let port = 0;
   // One scrubber for drag-and-drop copies, created on first use.
   let copyScrubber: Promise<Scrubber> | undefined;
@@ -151,7 +156,7 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
     // Downloads are plain links (a link can't add a header), so they need only the cookie
     // and the unguessable id; they change nothing.
     const route = `${req.method} ${url.pathname}`;
-    const isDownload = route === "GET /api/download";
+    const isDownload = route === "GET /api/download" || route === "GET /api/report";
     if (!originOk(req)) throw new HttpError(403, "Cross-origin request refused");
     if ((!isDownload && req.headers["x-aiscrub"] !== "1") || !tokenOk(cookieToken(req))) {
       throw new HttpError(401, "Not signed in. Open the address shown in the terminal window.");
@@ -168,6 +173,8 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
         return send(res, 200, await upload(req, url.searchParams.get("name") ?? "file", url.searchParams.get("mode") === "all"));
       case "GET /api/download":
         return download(res, url.searchParams.get("id") ?? "");
+      case "GET /api/report":
+        return sendReport(res, url.searchParams.get("id") ?? "", url.searchParams.get("format") ?? "html");
       default:
         throw new HttpError(404, "Not found");
     }
@@ -185,6 +192,8 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
         categories: CategoryInfos,
         backupSuffix: s.options.backupSuffix,
         watermarkNote: PixelWatermarkNote,
+        ffmpeg: !!s.ffmpegPath,
+        c2paReader: !!(await loadC2pa()),
       };
     } finally {
       await s.end();
@@ -252,22 +261,42 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
         }
       }
       const counts: Record<string, number> = {};
+      const keep = job.report && job.action !== "restore";
+      const entries: EvidenceEntry[] = [];
+      const shown: string[] = [];
+      const withEntry = <R>(x: Promise<{ result: R; entry: EvidenceEntry }>): Promise<R> => x.then(({ result, entry }) => (entries.push(entry), result));
+      const cleanOpts = { stripAll: job.action === "strip", dryRun: job.dryRun, backup: job.backup };
       const work = (f: string): Promise<FileScan | FileCleanResult | RestoreResult> => {
-        const p =
+        const p: Promise<FileScan | FileCleanResult | RestoreResult> =
           job.action === "scan"
-            ? s.scanFile(f)
+            ? keep ? withEntry(scanWithEvidence(s, f)) : s.scanFile(f)
             : job.action === "restore"
               ? s.restoreFile(f, job.deleteBackup)
-              : s.cleanFile(f, { stripAll: job.action === "strip", dryRun: job.dryRun, backup: job.backup });
+              : keep ? withEntry(cleanWithEvidence(s, f, cleanOpts)) : s.cleanFile(f, cleanOpts);
         return p.catch((err) => ({ file: f, status: "error", error: err instanceof Error ? err.message : String(err), findings: [], before: [], remaining: [], actions: [], notes: [], writable: false }) as FileCleanResult);
       };
       emit({ type: "start", action: job.action, dryRun: job.dryRun });
       for await (const r of mapOrdered(untilCancelled(), s.options.concurrency, work)) {
-        const key = "status" in r ? r.status : r.error && !r.findings.length ? "unreadable" : r.findings.length ? "found" : "none";
+        const key = "status" in r ? r.status : scanStatus(r);
         counts[key] = (counts[key] ?? 0) + 1;
+        shown.push(r.file);
         emit({ type: "file", result: r });
       }
-      emit({ type: "done", counts, cancelled });
+      let reportId: string | undefined;
+      if (keep && entries.length) {
+        const order = new Map(shown.map((f, i) => [f, i]));
+        entries.sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0));
+        reportId = randomBytes(12).toString("hex");
+        const meta = await evidenceMeta(s, job.action === "strip" ? "clean (remove all metadata)" : job.action, {
+          dryRun: job.action === "scan" ? undefined : job.dryRun,
+          backup: job.action === "scan" ? undefined : job.backup,
+          categories: job.categories,
+          minConfidence: job.minConfidence,
+        });
+        reports.set(reportId, { meta, entries });
+        while (reports.size > 5) reports.delete(reports.keys().next().value!);
+      }
+      emit({ type: "done", counts, cancelled, reportId });
       res.end();
     } finally {
       busy = false;
@@ -303,6 +332,23 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
     await rm(path + s.options.backupSuffix, { force: true });
     uploads.set(id, { path, name });
     return { id, name, size: received, result: { ...result, file: name, backup: undefined } };
+  }
+
+  function sendReport(res: ServerResponse, id: string, format: string): void {
+    const rep = reports.get(id);
+    if (!rep) throw new HttpError(404, "That report is no longer available. Run the check again.");
+    if (!["html", "csv", "json"].includes(format)) throw new HttpError(400, "Unknown report format");
+    const body = renderEvidence(format as EvidenceFormat, rep.meta, rep.entries);
+    const stamp = rep.meta.createdAt.replace(/[:.]/g, "-").slice(0, 19);
+    const types: Record<string, string> = { html: "text/html", csv: "text/csv", json: "application/json" };
+    res.writeHead(200, {
+      "Content-Type": `${types[format]}; charset=utf-8`,
+      "Content-Length": Buffer.byteLength(body),
+      // Always a download, never shown inside this app's page.
+      "Content-Disposition": `attachment; filename="aiscrub-report-${stamp}.${format}"`,
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(body);
   }
 
   async function download(res: ServerResponse, id: string): Promise<void> {
@@ -386,6 +432,7 @@ function parseRunRequest(body: unknown): RunRequest {
     backup: b.backup !== false,
     dryRun: b.dryRun === true,
     deleteBackup: b.deleteBackup === true,
+    report: b.report !== false,
   };
 }
 

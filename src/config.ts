@@ -25,6 +25,19 @@ export interface ScrubberOptions {
   concurrency?: number;
   /** Path to the ExifTool binary to use instead of the vendored one. */
   exiftoolPath?: string;
+  /**
+   * Use the built-in cleaners for formats ExifTool cannot write (Office, OpenDocument, EPUB, MP3,
+   * FLAC, Ogg/Opus, WAV/AVI, MKV/WebM, SVG, HTML). Default true.
+   */
+  formatCleaners?: boolean;
+  /** After cleaning a PDF, rewrite it so the removed metadata is gone for good, not just hidden. Default true. */
+  purgePdf?: boolean;
+  /** Read Content Credentials (C2PA) in detail with the official CAI library, when it is installed. Default true. */
+  c2paDetails?: boolean;
+  /** Look inside .zip archives and clean the files in them. Default true. */
+  scanArchives?: boolean;
+  /** ffmpeg to use for audio/video formats without a built-in cleaner (AIFF, ...). Default: "ffmpeg" on PATH, if any. */
+  ffmpegPath?: string;
 }
 
 export const Defaults = {
@@ -34,6 +47,10 @@ export const Defaults = {
   preserveFileDate: true,
   verifyPixels: true,
   concurrency: 4,
+  formatCleaners: true,
+  purgePdf: true,
+  c2paDetails: true,
+  scanArchives: true,
 };
 
 const Confidences = ["low", "medium", "high"];
@@ -48,6 +65,10 @@ export function validateOptions(o: ScrubberOptions, source = "options"): Scrubbe
   if (o.keep) for (const k of o.keep) if (!TagRefRE.test(k)) fail(`keep: invalid tag name ${JSON.stringify(k)}`);
   if (o.backupSuffix != null && !/^\.[\w.-]+$/.test(o.backupSuffix)) fail("backupSuffix must start with '.' and contain only letters, digits, '.', '_' or '-'");
   if (o.concurrency != null && !(Number.isInteger(o.concurrency) && o.concurrency >= 1 && o.concurrency <= 64)) fail("concurrency must be an integer from 1 to 64");
+  for (const k of ["formatCleaners", "purgePdf", "c2paDetails", "scanArchives", "preserveFileDate", "verifyPixels"] as const) {
+    if (o[k] != null && typeof o[k] !== "boolean") fail(`${k} must be true or false`);
+  }
+  if (o.ffmpegPath != null && (typeof o.ffmpegPath !== "string" || !o.ffmpegPath)) fail("ffmpegPath must be a path");
   for (const r of o.rules ?? []) {
     if (!r.id || !r.category || !r.match?.tag) fail(`custom rule needs id, category and match.tag: ${JSON.stringify(r)}`);
     if (!Confidences.includes(r.confidence)) fail(`rule ${r.id}: confidence must be one of ${Confidences.join(", ")}`);

@@ -1,5 +1,6 @@
-import { stat } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface, type Interface } from "node:readline";
 import { bold, dim, green, red, yellow } from "./report.js";
 import { CategoryInfos, FileTypePresets } from "./presets.js";
@@ -195,6 +196,17 @@ export async function runMenu(io: MenuIO = { input: process.stdin, output: proce
         if (await p.yesNo("\nDelete the backup copies after restoring?", false)) argv.push("--delete-backup");
       }
 
+      // The report goes in its own folder, so it is never mixed in with (or checked along with) the files.
+      let report: string[] = [];
+      if (action !== "restore") {
+        const folder = join(homedir(), "aiscrub-reports");
+        if (await p.yesNo(`Save a report (a web page listing what was found and done, with each file's fingerprint) in ${folder}?`, true)) {
+          await mkdir(folder, { recursive: true });
+          report = ["--report", join(folder, `aiscrub-report-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.html`)];
+        }
+      }
+
+      const real = [...argv, ...report, ...paths];
       argv.push(...paths);
 
       if (preview) {
@@ -205,13 +217,13 @@ export async function runMenu(io: MenuIO = { input: process.stdin, output: proce
         if (planned === 0) {
           p.say(green("\nNothing to change."));
         } else if (await p.yesNo(`\nGo ahead and change ${planned} file${planned === 1 ? "" : "s"}?`, false)) {
-          lastExit = await run(p, argv);
+          lastExit = await run(p, real);
           p.say(outcome(action, lastExit));
         } else {
           p.say("No files were changed.");
         }
       } else {
-        lastExit = await run(p, argv);
+        lastExit = await run(p, real);
         p.say(outcome(action, lastExit));
       }
       await p.ask(dim("\nPress Enter to go back to the menu. "));
@@ -266,7 +278,7 @@ async function run(p: Prompter, argv: string[], hooks?: RunHooks): Promise<numbe
 
 function outcome(action: Action, code: number): string {
   if (action === "scan") {
-    return code === 0 ? green("\nNo AI metadata found.") : code === 1 ? yellow("\nAI metadata found: see the list above.") : red("\nSome files could not be read: see above.");
+    return code === 0 ? green("\nNo AI metadata found.") : code === 1 ? yellow("\nAI metadata found: see the list above.") : red("\nSome files could not be read, or not fully: see above.");
   }
   if (action === "restore") return code === 0 ? green("\nDone.") : red("\nSome files could not be restored: see above.");
   return code === 0

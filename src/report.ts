@@ -14,11 +14,13 @@ function findingLine(f: Finding): string {
 
 export function formatScan(r: FileScan): string {
   const lines: string[] = [];
-  const head = r.error && r.findings.length === 0
+  const head = r.error && !r.incomplete && r.findings.length === 0
     ? `${yellow("?")} ${r.file} ${dim(`(${r.error})`)}`
     : r.findings.length
       ? `${red("●")} ${r.file} ${dim(`[${r.fileType ?? "?"}]`)} ${r.findings.length} finding${r.findings.length === 1 ? "" : "s"}${r.writable ? "" : yellow(" (read-only format)")}`
-      : `${green("○")} ${r.file} ${dim(`[${r.fileType ?? "?"}] no AI metadata`)}`;
+      : r.incomplete
+        ? `${yellow("?")} ${r.file} ${dim(`[${r.fileType ?? "?"}]`)} ${yellow("nothing found, but not fully checked")}: ${r.incomplete}`
+        : `${green("○")} ${r.file} ${dim(`[${r.fileType ?? "?"}] no AI metadata`)}`;
   lines.push(head);
   for (const f of r.findings) lines.push(findingLine(f));
   if (r.findings.length) for (const n of r.notes) lines.push(`    ${dim("note:")} ${n}`);
@@ -37,7 +39,7 @@ const statusLabel: Record<FileCleanResult["status"], string> = {
 export function formatClean(r: FileCleanResult): string {
   const lines = [`${statusLabel[r.status]}  ${r.file}`];
   if (r.status === "planned" || r.status === "cleaned" || r.status === "partial") {
-    for (const a of r.actions) lines.push(`    ${dim("exiftool")} ${a}`);
+    for (const a of r.actions) lines.push(`    ${dim(a.startsWith("-") || /› -/.test(a) ? "exiftool" : "edit")} ${a}`);
   }
   if (r.status === "partial" || r.status === "skipped") {
     for (const f of r.remaining) lines.push(`    ${yellow("left:")} ${f.writeTag} ${dim(f.preview)}`);

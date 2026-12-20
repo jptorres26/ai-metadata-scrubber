@@ -119,6 +119,8 @@ summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 .conf-high { color: var(--danger); font-weight: 700; }
 .conf-medium { color: var(--warn); font-weight: 700; }
 .conf-low { color: var(--muted); }
+.report-links { margin: 4px 0 12px; }
+.report-links a { color: var(--accent); }
 .note { color: var(--muted); font-size: 0.875rem; margin: 4px 0 0; }
 .err { color: var(--danger); font-size: 0.875rem; margin: 4px 0 0; }
 .skips li { color: var(--warn); font-size: 0.875rem; padding: 4px 0; word-break: break-all; }
