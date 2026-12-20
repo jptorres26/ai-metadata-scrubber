@@ -176,6 +176,7 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
       for await (const r of mapOrdered(files, n, scanSafe)) {
         results.push(r);
         if (r.findings.length) exit = Math.max(exit, 1);
+        if (r.error && !r.findings.length) exit = 2; // could not read: not the same as clean
         if (!v.json) process.stdout.write(formatScan(r) + "\n");
       }
     } else if (command === "clean") {

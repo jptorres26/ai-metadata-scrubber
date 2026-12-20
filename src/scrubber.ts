@@ -157,7 +157,7 @@ export class Scrubber {
     const fileType = str("File:FileType");
     const detectedExt = str("File:FileTypeExtension");
     const writable = await isWritable(file, detectedExt);
-    const exifErr = raw["ExifTool:Error"];
+    const exifErr = raw["ExifTool:Error"] ?? missingModuleError(raw);
     const findings = matchTags(toTagValues(raw), this.compiled);
     const notes = formatNotes(fileType, writable);
     const realExt = mismatchedExtension(file, detectedExt);
@@ -344,4 +344,19 @@ export async function* mapOrdered<T, R>(items: AsyncIterable<T> | Iterable<T>, n
     if (queue.length >= n) yield await queue.shift()!;
   }
   while (queue.length) yield await queue.shift()!;
+}
+
+/**
+ * ExifTool needs the Perl module Archive::Zip to look inside ZIP-based documents (Word, Excel,
+ * PowerPoint, OpenDocument, EPUB...). Without it, it only warns, and the file would wrongly look
+ * clean, so treat it as unreadable.
+ */
+export function missingModuleError(raw: Record<string, unknown>): string | undefined {
+  const warnings = [raw["ExifTool:Warning"], ...(Array.isArray(raw["warnings"]) ? raw["warnings"] : [])];
+  if (!warnings.some((w) => typeof w === "string" && /Install Archive::Zip/i.test(w))) return undefined;
+  return (
+    "Couldn't look inside this file: ExifTool needs the Perl module Archive::Zip to read Word, Excel, " +
+    "PowerPoint, OpenDocument and other ZIP-based files. Install it (macOS/Linux: `sudo cpan Archive::Zip`; " +
+    "Debian/Ubuntu: `sudo apt install libarchive-zip-perl`), then check again."
+  );
 }

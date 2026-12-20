@@ -52,6 +52,8 @@ Choose 1-6 [Enter = 1]:
 
 Prerequisites: Node 22 or newer. On Linux and macOS, `perl` must be on the PATH (ExifTool is a Perl program). Windows uses the bundled `exiftool.exe`.
 
+To check Word, Excel, PowerPoint, OpenDocument and other ZIP-based files, ExifTool also needs the Perl module Archive::Zip. Check with `perl -MArchive::Zip -e 'print "ok\n"'`; if it isn't there, install it with `sudo cpan Archive::Zip` (Debian/Ubuntu: `sudo apt install libarchive-zip-perl`). Without it, aiscrub reports those files as unreadable instead of clean.
+
 ```bash
 cd ai-metadata-scrubber
 npm install
@@ -61,7 +63,7 @@ npm link        # optional: puts `aiscrub` on your PATH
 
 A global `npm i -g exiftool-vendored` doesn't help here. Node never loads global packages through `import`, so this project installs its own copy, and your global one stays as it is.
 
-To check the setup, run `npm test`. It should end with `# pass 46` and `# fail 0` (one more test is skipped when run as root).
+To check the setup, run `npm test`. It should end with `# pass 48` and `# fail 0` (one more test is skipped when run as root).
 
 ## What it detects
 

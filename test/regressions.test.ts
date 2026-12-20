@@ -173,3 +173,21 @@ test("restore copies the files in a folder by their backups too", async () => {
   assert.match(r.stdout, /restored .*x\.png/);
   assert.match(r.stdout, /no backup .*y\.png/);
 });
+
+test("J: a ZIP-based document ExifTool can't open (no Archive::Zip) is unreadable, not clean", async () => {
+  const { missingModuleError } = await import("../dist/scrubber.js");
+  const warn = "Install Archive::Zip to decode compressed ZIP information";
+  assert.match(missingModuleError({ "ExifTool:Warning": warn }) ?? "", /Archive::Zip/);
+  assert.match(missingModuleError({ warnings: [warn] }) ?? "", /Couldn't look inside/);
+  assert.equal(missingModuleError({ "ExifTool:Warning": "Some other warning", warnings: [] }), undefined);
+  assert.equal(missingModuleError({}), undefined);
+});
+
+test("J: scan exits 2 (not 0, 'clean') when a file can't be read", async () => {
+  const dir = await tempDir();
+  await put(dir, "ok.jpg", TinyJpeg);
+  await writeFile(join(dir, "empty.jpg"), ""); // ExifTool: "File is empty"
+  const r = await run(["scan", dir]);
+  assert.equal(r.code, 2, r.stdout);
+  assert.match(r.stdout, /1 unreadable/);
+});
