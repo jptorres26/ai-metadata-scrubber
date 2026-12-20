@@ -141,7 +141,7 @@ test("an existing backup blocks a second clean unless forced, and force keeps th
   await et.write(jpg, { Software: "DALL-E 3" } as never, { writeArgs: ["-overwrite_original"] });
   const blocked = await scrubber.cleanFile(jpg);
   assert.equal(blocked.status, "skipped");
-  assert.match(blocked.error ?? "", /Backup already exists/);
+  assert.match(blocked.error ?? "", /backup already exists/i);
   const forced = await scrubber.cleanFile(jpg, { force: true });
   assert.equal(forced.status, "cleaned");
   assert.equal(await sha256(jpg + ".aiscrub.bak"), original);

@@ -3,17 +3,31 @@
 `aiscrub` finds AI-generation metadata in any file ExifTool can read, and removes it in place after making a backup.
 It is a command-line tool built on a TypeScript library, and it uses [`exiftool-vendored`](https://github.com/photostructure/exiftool-vendored.js), which bundles ExifTool.
 
-## Easiest way: the menu
-
-You don't need to know any commands. The menu asks questions one at a time, and pressing Enter on its own picks the suggested answer.
+## Easiest way: the web page
 
 1. Install [Node.js](https://nodejs.org) version 22 or newer (one time only).
 2. Download this project and unzip it. On GitHub: **Code → Download ZIP**.
 3. Double-click the launcher for your system:
-   - **Mac:** `aiscrub-menu.command`. The first time, macOS may say it can't be opened. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
-   - **Windows:** `aiscrub-menu.cmd`. If Windows SmartScreen appears, click **More info → Run anyway**.
+   - **Mac:** `aiscrub-ui.command`. The first time, macOS may say it can't be opened. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
+   - **Windows:** `aiscrub-ui.cmd`. If Windows SmartScreen appears, click **More info → Run anyway**.
 
-The first launch sets itself up, which takes about a minute and needs an internet connection. After that, the menu opens straight away.
+The first launch sets itself up, which takes about a minute and needs an internet connection. Then your browser opens the aiscrub page. Keep the small terminal window open while you use it; closing it stops aiscrub.
+
+The page has two tabs:
+
+- **Files on this computer** changes files where they are. Choose files or folders (paste a path or click **Browse…**), pick options, then **Check for AI metadata** (changes nothing), **Remove AI metadata…**, **Remove ALL metadata…** or **Undo: put originals back…**. Removing always shows a preview first, and nothing changes until you click **Yes, change these files**. Backups are on by default.
+- **Clean a copy (drag & drop)** leaves your files alone. Drop files on the page and download the cleaned copies.
+
+From a terminal: `aiscrub ui` (add `--port 8123` for a fixed port, `--no-open` to not open the browser).
+
+The page runs only on your own computer (`127.0.0.1`) and nothing is uploaded to the internet. It is locked to the browser that opened the address printed in the terminal: other websites and other programs' pages can't use it.
+
+## Also easy: the terminal menu
+
+If you prefer a terminal window to a browser, the menu asks questions one at a time, and pressing Enter on its own picks the suggested answer.
+
+1. Steps 1 and 2 above.
+2. Double-click `aiscrub-menu.command` (Mac) or `aiscrub-menu.cmd` (Windows). The same first-run notes as above apply.
 
 From a terminal, the same menu opens with `aiscrub` on its own, with `aiscrub menu`, or with `npm run menu`.
 
@@ -47,7 +61,7 @@ npm link        # optional: puts `aiscrub` on your PATH
 
 A global `npm i -g exiftool-vendored` doesn't help here. Node never loads global packages through `import`, so this project installs its own copy, and your global one stays as it is.
 
-To check the setup, run `npm test`. It should end with `# pass 29` and `# fail 0`.
+To check the setup, run `npm test`. It should end with `# pass 46` and `# fail 0` (one more test is skipped when run as root).
 
 ## What it detects
 
@@ -149,7 +163,11 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `src/capabilities.ts` | which formats are writable, C2PA support, format caveats |
 | `src/run.ts` | the `aiscrub` command (argument parsing and output) |
 | `src/menu.ts` | the step-by-step menu, which builds and runs `aiscrub` commands |
+| `src/presets.ts` | file-type and category choices shared by the menu and the web page |
+| `src/ui/server.ts` | the local web server behind `aiscrub ui` (127.0.0.1 only, sign-in token, strict CSP) |
+| `ui/` | the web page (`index.html`, `app.js`, `style.css`), no framework and no build step |
 | `src/cli.ts` | entry point |
-| `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers (macOS, Windows) |
+| `aiscrub-ui.command`, `aiscrub-ui.cmd` | double-click launchers for the web page (macOS, Windows) |
+| `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers for the terminal menu (macOS, Windows) |
 | `test/` | `node:test` suites |
 | `test/fixtures/c2pa-CA.jpg` | Content Credentials sample from the [c2pa-rs](https://github.com/contentauth/c2pa-rs) test fixtures (MIT/Apache-2.0) |

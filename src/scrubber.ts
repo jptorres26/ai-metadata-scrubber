@@ -1,9 +1,11 @@
+import { rm } from "node:fs/promises";
+import { extname } from "node:path";
 import { DefaultExiftoolArgs, ExifTool, TagEditValueTagNames, type TagEdit } from "exiftool-vendored";
-import { createBackup, exists, restoreBackup } from "./backup.js";
-import { c2paDeletable, formatNotes, isWritable } from "./capabilities.js";
+import { createBackup, exists, restoreBackup, sameContent } from "./backup.js";
+import { c2paDeletable, formatNotes, isWritable, mismatchedExtension } from "./capabilities.js";
 import { Defaults, validateOptions, type ScrubberOptions } from "./config.js";
 import { writeTempExiftoolConfig, type TempConfig } from "./exiftoolConfig.js";
-import { AiPngKeywords, BuiltinRules } from "./rules/builtin.js";
+import { AiPngKeywords, BuiltinCategories, BuiltinRules } from "./rules/builtin.js";
 import { ConfidenceRank, type Rule } from "./rules/types.js";
 import { compileRule, matchTags, toTagValues, type CompiledRule, type Finding } from "./scan.js";
 import { walk, type WalkOptions } from "./walk.js";
@@ -11,6 +13,8 @@ import { walk, type WalkOptions } from "./walk.js";
 export interface FileScan {
   file: string;
   fileType?: string;
+  /** Extension for the type ExifTool detected from the content, e.g. "jpg". */
+  detectedExtension?: string;
   writable: boolean;
   findings: Finding[];
   notes: string[];
@@ -86,8 +90,18 @@ export class Scrubber {
 
   static async create(options: ScrubberOptions = {}): Promise<Scrubber> {
     validateOptions(options);
+    const allRules = [...BuiltinRules, ...(options.rules ?? [])];
     // Compile rules up front so a bad regex fails before any ExifTool process starts.
-    [...BuiltinRules, ...(options.rules ?? [])].forEach(compileRule);
+    allRules.forEach(compileRule);
+    // A typo here would silently match nothing and report files as clean.
+    const knownCategories = new Set<string>([...BuiltinCategories, ...allRules.map((r) => r.category)]);
+    for (const c of options.categories ?? []) {
+      if (!knownCategories.has(c)) throw new Error(`Unknown category "${c}". Known categories: ${[...knownCategories].join(", ")}`);
+    }
+    const knownIds = new Set(allRules.map((r) => r.id));
+    for (const id of options.disableRules ?? []) {
+      if (!knownIds.has(id)) throw new Error(`Unknown rule "${id}" in disableRules. Run "aiscrub rules" to list rule ids.`);
+    }
     const config = await writeTempExiftoolConfig({ ...AiPngKeywords, ...options.pngKeywords });
     const et = new ExifTool({
       exiftoolArgs: ["-config", config.path, ...DefaultExiftoolArgs],
@@ -107,29 +121,54 @@ export class Scrubber {
     return this.et.version();
   }
 
-  /** Expand paths (files, directories) using the scrubber's backup suffix. */
+  /**
+   * Expand paths (files, directories). Backups are skipped unless
+   * `walkOptions.skipSuffixes` is given (restore passes [] to see them).
+   */
   files(paths: string[], walkOptions: WalkOptions = {}): AsyncGenerator<string> {
-    return walk(paths, { ...walkOptions, skipSuffixes: [this.options.backupSuffix, ...(walkOptions.skipSuffixes ?? [])] });
+    return walk(paths, { ...walkOptions, skipSuffixes: walkOptions.skipSuffixes ?? [this.options.backupSuffix] });
+  }
+
+  /**
+   * The original files to restore for `paths`: accepts originals or their
+   * backups, finds backups whose original was deleted, and yields each original once.
+   */
+  async *restoreTargets(paths: string[], walkOptions: WalkOptions = {}): AsyncGenerator<string> {
+    const sfx = this.options.backupSuffix;
+    const resolved = await Promise.all(paths.map(async (p) => (!(await exists(p)) && (await exists(p + sfx)) ? p + sfx : p)));
+    const seen = new Set<string>();
+    for await (const f of this.files(resolved, { ...walkOptions, skipSuffixes: [] })) {
+      const target = f.endsWith(sfx) ? f.slice(0, -sfx.length) : f;
+      if (!seen.has(target)) {
+        seen.add(target);
+        yield target;
+      }
+    }
   }
 
   async scanFile(file: string): Promise<FileScan> {
-    const writable = await isWritable(file);
     let raw: Record<string, unknown>;
     try {
       raw = (await this.et.readRaw(file, { readArgs: ReadArgs })) as Record<string, unknown>;
     } catch (err) {
-      return { file, writable, findings: [], notes: [], error: cleanError(err) };
+      return { file, writable: await isWritable(file), findings: [], notes: [], error: cleanError(err) };
     }
-    const fileType = typeof raw["File:FileType"] === "string" ? (raw["File:FileType"] as string) : undefined;
+    const str = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string) : undefined);
+    const fileType = str("File:FileType");
+    const detectedExt = str("File:FileTypeExtension");
+    const writable = await isWritable(file, detectedExt);
     const exifErr = raw["ExifTool:Error"];
     const findings = matchTags(toTagValues(raw), this.compiled);
     const notes = formatNotes(fileType, writable);
+    const realExt = mismatchedExtension(file, detectedExt);
+    if (realExt) notes.push(misnamedNote(file, fileType, realExt));
     if (findings.some((f) => f.category === "c2pa") && !c2paDeletable(fileType)) {
       notes.push(`ExifTool can detect C2PA in ${fileType ?? "this format"} but cannot delete it.`);
     }
     return {
       file,
       fileType,
+      detectedExtension: detectedExt?.toLowerCase(),
       writable,
       findings,
       notes,
@@ -192,16 +231,22 @@ export class Scrubber {
     if (opts.dryRun) return { ...result, status: "planned" };
 
     const backupPath = file + this.options.backupSuffix;
+    let freshBackup = false;
     if (backupWanted) {
       try {
-      if (await exists(backupPath)) {
-        if (!opts.force) {
-          return { ...result, status: "skipped", remaining: scan.findings, error: `Backup already exists (${backupPath}). Restore it, delete it, or pass --force to keep it and clean again.` };
+        if (await exists(backupPath)) {
+          if (await sameContent(file, backupPath)) {
+            // Typical after a restore that kept its backups: the backup already is this file.
+            result.notes.push("Reused the existing backup (it is identical to this file).");
+          } else if (!opts.force) {
+            return { ...result, status: "skipped", remaining: scan.findings, error: `A different backup already exists (${backupPath}). Restore it, delete it, or pass --force to keep it and clean again.` };
+          } else {
+            result.notes.push("Existing backup kept (it holds the earlier, original file).");
+          }
+        } else {
+          await createBackup(file, this.options.backupSuffix);
+          freshBackup = true;
         }
-        result.notes.push("Existing backup kept (it holds the earlier, original file).");
-      } else {
-        await createBackup(file, this.options.backupSuffix);
-      }
       } catch (err) {
         return { ...result, status: "error", remaining: scan.findings, error: `Could not create backup: ${cleanError(err)}` };
       }
@@ -238,7 +283,15 @@ export class Scrubber {
         }
       }
     } catch (err) {
-      return rollback(`Write failed: ${cleanError(err)}.`);
+      const msg = cleanError(err);
+      const misnamed = /Not a valid (\S+) \(looks more like an? (\S+)\)/.exec(msg);
+      if (misnamed) {
+        // ExifTool refuses before touching the file, so there is nothing to undo.
+        if (freshBackup) await rm(backupPath, { force: true });
+        const realExt = scan.detectedExtension ?? misnamed[2]!.toLowerCase();
+        return { ...result, status: "skipped", backup: undefined, remaining: scan.findings, error: misnamedNote(file, scan.fileType ?? misnamed[2], realExt) };
+      }
+      return rollback(`Write failed: ${msg}.`);
     }
 
     const after = await this.scanFile(file);
@@ -269,6 +322,11 @@ export class Scrubber {
       return { file: target, status: "error", error: cleanError(err) };
     }
   }
+}
+
+function misnamedNote(file: string, fileType: string | undefined, realExt: string): string {
+  const ext = extname(file);
+  return `This file is really ${fileType ?? realExt.toUpperCase()} but its name ends in ${ext}. ExifTool won't change it until it is renamed to end in .${realExt}.`;
 }
 
 function cleanError(err: unknown): string {

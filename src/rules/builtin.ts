@@ -54,20 +54,79 @@ export const AiGeneratorPattern = [
   "elevenlabs",
 ].join("|");
 
-const ParamSignature = [
-  // AUTOMATIC1111 / Forge / Fooocus "parameters" text
-  "Negative prompt:",
-  "Steps:\\s*\\d+",
-  "Sampler:\\s*\\S",
-  "CFG scale:\\s*\\d",
-  // ComfyUI prompt/workflow JSON
-  "\"class_type\"\\s*:",
-  "\"KSampler",
-  // NovelAI / InvokeAI JSON
-  "\"sampler\"\\s*:",
-  "\"cfg_scale\"\\s*:",
-  "\"noise_schedule\"\\s*:",
+/**
+ * Generation parameters in free text. One marker alone is not enough where
+ * ordinary text could contain it ("Steps: 3" in a recipe), so A1111 text needs
+ * "Steps:" plus Sampler/CFG scale/Seed, and JSON needs a prompt key plus a
+ * sampler-type key. "Negative prompt:", ComfyUI class_type/KSampler and a
+ * Midjourney "Job ID: <uuid>" are distinctive on their own.
+ */
+/**
+ * Product names that are unambiguous in free text (titles, captions, artist).
+ * Single words that are also ordinary words or names (Sora, Firefly, Gemini,
+ * Imagen, Suno, Grok, Kling, ...) only count in software-type fields.
+ */
+export const AiProductMentionPattern = [
+  "midjourney",
+  "dall[-·.]?e(?:\\s?[23])?\\b",
+  "\\bchat\\s?gpt\\b",
+  "\\bopenai\\b",
+  "openai sora",
+  "stable[\\s_-]?diffusion",
+  "\\bsdxl\\b",
+  "stability\\.ai",
+  "dreamstudio",
+  "automatic1111",
+  "comfyui",
+  "invoke\\s?ai",
+  "novel\\s?ai",
+  "adobe firefly",
+  "google imagen",
+  "imagen\\s?[2-9]\\b",
+  "google gemini",
+  "gemini (?:ai|image|\\d)",
+  "made with google ai",
+  "google veo",
+  "leonardo\\.ai",
+  "ideogram",
+  "flux\\.1",
+  "black forest labs",
+  "runway\\s?ml",
+  "runway gen-?\\d",
+  "pika labs",
+  "kling ai",
+  "luma ai",
+  "bing image creator",
+  "image creator from (?:microsoft|designer)",
+  "microsoft designer",
+  "copilot designer",
+  "grok imagine",
+  "meta ai",
+  "imagined with ai",
+  "nightcafe",
+  "craiyon",
+  "playground\\s?ai",
+  "suno ai",
+  "suno v\\d",
+  "udio ai",
+  "elevenlabs",
 ].join("|");
+
+const ParamSignature =
+  "^(?:" +
+  [
+    // AUTOMATIC1111 / Forge / Fooocus "parameters" text
+    "(?=[\\s\\S]*\\bSteps:\\s*\\d)(?=[\\s\\S]*\\b(?:Sampler|CFG scale|Seed|Model hash):\\s*\\S)",
+    "(?=[\\s\\S]*\\bNegative prompt:)",
+    // ComfyUI prompt/workflow JSON
+    "(?=[\\s\\S]*\"class_type\"\\s*:)",
+    "(?=[\\s\\S]*\"KSampler)",
+    // NovelAI / InvokeAI / other JSON
+    "(?=[\\s\\S]*\"(?:prompt|positive_prompt|negative_prompt)\"\\s*:)(?=[\\s\\S]*\"(?:sampler|scheduler|cfg_scale|steps|seed|noise_schedule|scale)\"\\s*:)",
+    // Midjourney: "... --v 6.1 Job ID: 1a2b3c4d-..."
+    "(?=[\\s\\S]*\\bJob ID:\\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+  ].join("|") +
+  ")";
 
 /**
  * PNG text-chunk keywords written by AI tools. ExifTool does not know most of
@@ -142,12 +201,34 @@ export const BuiltinRules: Rule[] = [
     description: "Software / creator-tool field names an AI generator",
     confidence: "medium",
     match: {
+      group: "^(?!XMP:XMP-dc$)", // XMP-dc:Creator is a person, not a program
       tag:
-        "^(Software|CreatorTool|Producer|Creator|Encoder|EncodedBy|EncoderSettings|Make|Model|Artist|Author|Credit|Source|" +
-        "HistorySoftwareAgent|Generator|Application|AppVersion|Comment|UserComment|ImageDescription|Description|" +
-        "Copyright|Rights|Contributor|Publisher|Title|ClaimGenerator)$",
+        "^(Software|CreatorTool|Producer|Creator|Encoder|EncodedBy|EncoderSettings|Make|Model|" +
+        "HistorySoftwareAgent|Generator|Application|AppVersion|ClaimGenerator)$",
       value: AiGeneratorPattern,
     },
+    removal: "tag",
+  },
+  {
+    id: "generator-mention",
+    category: "generator",
+    description: "Caption, title or credit names an AI generator",
+    confidence: "low",
+    match: {
+      tag:
+        "^(Artist|Author|Creator|Credit|Source|Comment|UserComment|ImageDescription|Description|Caption-Abstract|" +
+        "Headline|Title|XPTitle|XPComment|XPAuthor|Copyright|Rights|Contributor|Publisher)$",
+      value: AiProductMentionPattern,
+    },
+    removal: "tag",
+  },
+  {
+    id: "gen-params-novelai-text",
+    category: "gen-params",
+    description: "Plain-text prompt that NovelAI stores in Description/Title",
+    confidence: "high",
+    match: { group: "^PNG:", tag: "^(Description|Title)$" },
+    when: { group: "^PNG:", tag: "^(Software|Source)$", value: "novel\\s?ai" },
     removal: "tag",
   },
   {

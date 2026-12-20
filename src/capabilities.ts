@@ -29,9 +29,27 @@ export function writableExtensions(): Promise<Set<string>> {
   return writable;
 }
 
-export async function isWritable(file: string): Promise<boolean> {
-  const ext = extname(file).slice(1).toUpperCase();
-  return (await writableExtensions()).has(ext);
+/**
+ * Whether ExifTool can write `file`. Decided by the file name's extension, or,
+ * for a file with no extension, by the type ExifTool detected (`File:FileTypeExtension`).
+ */
+export async function isWritable(file: string, detectedExtension?: string): Promise<boolean> {
+  const ext = (extname(file).slice(1) || detectedExtension || "").toUpperCase();
+  return ext !== "" && (await writableExtensions()).has(ext);
+}
+
+/** Extensions that name the same format. */
+const SameFormat: Record<string, string> = { JPEG: "JPG", JPE: "JPG", TIF: "TIFF", HEIF: "HEIC", HIF: "HEIC", QT: "MOV", M4V: "MP4" };
+const norm = (e: string) => SameFormat[e.toUpperCase()] ?? e.toUpperCase();
+
+/**
+ * When a file's name says one format but its content is another (a JPEG saved
+ * as .png is common with downloads), returns the real extension, e.g. "jpg".
+ */
+export function mismatchedExtension(file: string, detectedExtension: string | undefined): string | undefined {
+  const ext = extname(file).slice(1);
+  if (!ext || !detectedExtension) return undefined;
+  return norm(ext) === norm(detectedExtension) ? undefined : detectedExtension.toLowerCase();
 }
 
 /**

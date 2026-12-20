@@ -60,7 +60,14 @@ export async function* walk(paths: string[], opts: WalkOptions = {}): AsyncGener
     if (st.isDirectory()) {
       // Without -r a directory argument yields only its direct files.
       if (!top && (!opts.recursive || excluded(path))) return;
-      const entries = await readdir(path, { withFileTypes: true });
+      let entries;
+      try {
+        entries = await readdir(path, { withFileTypes: true });
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        opts.onSkip?.(path, code === "EACCES" || code === "EPERM" ? "folder can't be opened (permission denied)" : `folder can't be read (${(err as Error).message})`);
+        return;
+      }
       entries.sort((a, b) => a.name.localeCompare(b.name));
       for (const e of entries) {
         const child = join(path, e.name);

@@ -1,4 +1,4 @@
-import { ConfidenceRank, type Confidence, type Removal, type Rule } from "./rules/types.js";
+import { ConfidenceRank, type Confidence, type Removal, type Rule, type RuleMatch } from "./rules/types.js";
 
 /** Groups that describe the file itself or are computed by ExifTool: never matched, never writable. */
 const IgnoredFamily0 = new Set(["SourceFile", "File", "ExifTool", "Composite", "errors", "warnings"]);
@@ -31,25 +31,41 @@ export interface Finding {
   tagCount?: number;
 }
 
-export interface CompiledRule {
-  rule: Rule;
+interface CompiledMatch {
   group?: RegExp;
   tag: RegExp;
   value?: RegExp;
 }
 
+export interface CompiledRule extends CompiledMatch {
+  rule: Rule;
+  when?: CompiledMatch;
+}
+
+function compileMatch(m: RuleMatch): CompiledMatch {
+  // "g"/"y" make RegExp.test() stateful (it resumes from lastIndex), which would skip matches.
+  const flags = (m.flags ?? "i").replace(/[gy]/g, "");
+  return {
+    group: m.group ? new RegExp(m.group, flags) : undefined,
+    tag: new RegExp(m.tag, flags),
+    value: m.value ? new RegExp(m.value, flags) : undefined,
+  };
+}
+
 export function compileRule(rule: Rule): CompiledRule {
-  const flags = rule.match.flags ?? "i";
   try {
-    return {
-      rule,
-      group: rule.match.group ? new RegExp(rule.match.group, flags) : undefined,
-      tag: new RegExp(rule.match.tag, flags),
-      value: rule.match.value ? new RegExp(rule.match.value, flags) : undefined,
-    };
+    return { rule, ...compileMatch(rule.match), when: rule.when ? compileMatch(rule.when) : undefined };
   } catch (err) {
     throw new Error(`Rule ${rule.id}: invalid regular expression: ${(err as Error).message}`);
   }
+}
+
+function tagMatches(m: CompiledMatch, t: TagValue, strings: string[]): string[] | undefined {
+  if (m.group && !m.group.test(`${t.family0}:${t.family1}`)) return undefined;
+  if (!m.tag.test(t.name)) return undefined;
+  if (!m.value) return [];
+  const hits = strings.filter((s) => m.value!.test(s));
+  return hits.length ? hits : undefined;
 }
 
 /** Splits an ExifTool `-G0:1` key ("EXIF:IFD0:Software", "PNG:Parameters") into its parts. */
@@ -100,17 +116,15 @@ export function matchTags(tags: TagValue[], rules: CompiledRule[]): Finding[] {
   const byKey = new Map<string, Finding>();
   const collapsed = new Map<string, Finding>();
 
+  // Rules with a `when` condition apply only if another tag in the file meets it.
+  const active = ordered.filter((cr) => !cr.when || tags.some((t) => tagMatches(cr.when!, t, valueStrings(t.value)) !== undefined));
+
   for (const t of tags) {
-    const groupStr = `${t.family0}:${t.family1}`;
     const strings = valueStrings(t.value);
-    for (const cr of ordered) {
-      if (cr.group && !cr.group.test(groupStr)) continue;
-      if (!cr.tag.test(t.name)) continue;
-      let matchedItems: string[] | undefined;
-      if (cr.value) {
-        matchedItems = strings.filter((s) => cr.value!.test(s));
-        if (matchedItems.length === 0) continue;
-      }
+    for (const cr of active) {
+      const hits = tagMatches(cr, t, strings);
+      if (hits === undefined) continue;
+      const matchedItems = cr.value ? hits : undefined;
       const { rule } = cr;
       if (rule.collapse) {
         const existing = collapsed.get(rule.id);

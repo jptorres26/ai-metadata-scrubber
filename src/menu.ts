@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createInterface, type Interface } from "node:readline";
 import { bold, dim, green, red, yellow } from "./report.js";
+import { CategoryInfos, FileTypePresets } from "./presets.js";
 import { runCli, type RunHooks } from "./run.js";
 import type { FileCleanResult } from "./scrubber.js";
 
@@ -114,25 +115,11 @@ export function shellQuote(arg: string): string {
 }
 
 const FileTypes: Choice<string[]>[] = [
-  { label: "All files", value: [] },
-  {
-    label: "Photos and images",
-    hint: "JPG, PNG, WebP, HEIC, AVIF, TIFF, DNG, GIF",
-    value: ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.heic", "*.heif", "*.avif", "*.tif", "*.tiff", "*.dng", "*.gif"],
-  },
-  { label: "Videos", hint: "MP4, MOV, M4V", value: ["*.mp4", "*.mov", "*.m4v"] },
-  { label: "PDF documents", value: ["*.pdf"] },
-  { label: "Audio", hint: "check only for most formats", value: ["*.mp3", "*.wav", "*.m4a", "*.flac", "*.ogg"] },
+  ...FileTypePresets.map((p) => ({ label: p.label, hint: p.hint, value: p.include })),
   { label: "Let me type a pattern", hint: "like *.png", value: ["custom"] },
 ];
 
-const Categories: Choice<string>[] = [
-  { label: "Content Credentials (C2PA)", hint: "provenance data from Adobe, OpenAI, Google and others", value: "c2pa" },
-  { label: "\"Made by AI\" source label", hint: "IPTC Digital Source Type", value: "iptc-source" },
-  { label: "Prompts and generator settings", hint: "Stable Diffusion, ComfyUI, NovelAI, InvokeAI", value: "gen-params" },
-  { label: "AI tool names", hint: "in Software, Creator, Producer fields", value: "generator" },
-  { label: "\"AI generated\" words", hint: "in captions, titles and keywords", value: "ai-labels" },
-];
+const Categories: Choice<string>[] = CategoryInfos.map((c) => ({ label: c.label, hint: c.hint, value: c.id }));
 
 type Action = "scan" | "clean" | "strip" | "restore" | "rules" | "quit";
 

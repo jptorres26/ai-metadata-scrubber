@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aiscrub: remove AI metadata</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>aiscrub</h1>
+      <p class="tagline">Find and remove AI-generation metadata from your files.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="signin" class="notice error" hidden>
+      <strong>Not connected.</strong> Open the address shown in the aiscrub terminal window (it starts with <code>http://127.0.0.1</code>).
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Ways to clean files">
+      <button role="tab" id="tab-local" aria-controls="panel-local" aria-selected="true">Files on this computer</button>
+      <button role="tab" id="tab-copy" aria-controls="panel-copy" aria-selected="false" tabindex="-1">Clean a copy (drag &amp; drop)</button>
+    </div>
+
+    <!-- In place -->
+    <section id="panel-local" role="tabpanel" aria-labelledby="tab-local">
+      <ol class="steps">
+        <li class="card">
+          <h2><span class="num">1</span> Choose files or folders</h2>
+          <div class="row">
+            <input id="path-input" type="text" spellcheck="false" autocomplete="off"
+                   placeholder="Paste a path, or use Browse" aria-label="File or folder path">
+            <button id="add-path" type="button" class="secondary">Add</button>
+            <button id="browse" type="button">Browse…</button>
+          </div>
+          <ul id="chosen" class="chips" aria-label="Chosen files and folders"></ul>
+          <p id="chosen-empty" class="muted">Nothing chosen yet.</p>
+        </li>
+
+        <li class="card">
+          <h2><span class="num">2</span> Options</h2>
+          <div class="grid">
+            <label class="check"><input id="opt-recursive" type="checkbox" checked> Also look inside subfolders</label>
+            <label>Which files
+              <select id="opt-types"></select>
+            </label>
+          </div>
+          <fieldset>
+            <legend>What should count as AI metadata?</legend>
+            <label class="radio"><input type="radio" name="scope" value="all" checked> Everything it knows about <span class="muted">(recommended)</span></label>
+            <label class="radio"><input type="radio" name="scope" value="high"> Only definite AI markers <span class="muted">(Content Credentials, "made by AI" labels, prompts)</span></label>
+            <label class="radio"><input type="radio" name="scope" value="pick"> Let me pick</label>
+            <div id="cat-list" class="cats" hidden></div>
+          </fieldset>
+          <label class="check"><input id="opt-backup" type="checkbox" checked> Keep a backup of each original <span class="muted">(recommended, lets you undo)</span></label>
+          <p id="backup-warning" class="notice warn" hidden>Without backups, changes can't be undone.</p>
+        </li>
+
+        <li class="card">
+          <h2><span class="num">3</span> What would you like to do?</h2>
+          <div class="actions">
+            <button id="act-scan" type="button" class="primary">Check for AI metadata</button>
+            <button id="act-clean" type="button">Remove AI metadata…</button>
+            <button id="act-strip" type="button">Remove ALL metadata…</button>
+            <button id="act-restore" type="button" class="secondary">Undo: put originals back…</button>
+          </div>
+          <p class="muted small">"Check" never changes anything. Removing shows you a preview first, and nothing changes until you confirm.</p>
+        </li>
+      </ol>
+
+      <section id="results" class="card" hidden aria-live="polite">
+        <div class="results-head">
+          <h2 id="results-title">Results</h2>
+          <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+        </div>
+        <p id="summary" class="summary"></p>
+        <div id="confirm-bar" class="confirm" hidden>
+          <p id="confirm-text"></p>
+          <div class="actions">
+            <button id="confirm-yes" type="button" class="danger">Yes, change these files</button>
+            <button id="confirm-no" type="button" class="secondary">No, leave them</button>
+          </div>
+        </div>
+        <ul id="result-list" class="results"></ul>
+        <ul id="skip-list" class="skips"></ul>
+      </section>
+    </section>
+
+    <!-- Copy -->
+    <section id="panel-copy" role="tabpanel" aria-labelledby="tab-copy" hidden>
+      <div class="card">
+        <h2>Drop files to get cleaned copies</h2>
+        <p class="muted">Your original files are not changed. Each cleaned copy appears below with a Download button.</p>
+        <fieldset class="inline">
+          <legend>Remove</legend>
+          <label class="radio"><input type="radio" name="copymode" value="ai" checked> AI metadata only</label>
+          <label class="radio"><input type="radio" name="copymode" value="all"> All metadata <span class="muted">(keeps rotation and colour profile)</span></label>
+        </fieldset>
+        <label id="drop" class="drop" for="file-input">
+          <span class="drop-big">Drop files here</span>
+          <span class="muted">or click to choose files</span>
+          <input id="file-input" type="file" multiple>
+        </label>
+        <ul id="copy-list" class="results"></ul>
+      </div>
+    </section>
+
+    <p id="footnote" class="muted small footnote"></p>
+  </main>
+
+  <!-- Folder browser -->
+  <dialog id="browser" aria-labelledby="browser-title">
+    <form method="dialog" class="dialog">
+      <div class="dialog-head">
+        <h2 id="browser-title">Choose a file or folder</h2>
+        <button value="cancel" class="icon" aria-label="Close">×</button>
+      </div>
+      <div id="places" class="places"></div>
+      <div class="row">
+        <button id="up" type="button" class="secondary" aria-label="Up one folder">↑ Up</button>
+        <code id="cwd" class="cwd"></code>
+      </div>
+      <ul id="entries" class="entries" role="listbox" aria-label="Folder contents"></ul>
+      <p id="browser-error" class="notice error" hidden></p>
+      <div class="dialog-foot">
+        <label class="check small"><input id="show-hidden" type="checkbox"> Show hidden files</label>
+        <span class="spacer"></span>
+        <button value="cancel" class="secondary">Cancel</button>
+        <button id="choose-folder" type="button" class="primary">Choose this folder</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

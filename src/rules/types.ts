@@ -39,6 +39,8 @@ export interface Rule {
   confidence: Confidence;
   match: RuleMatch;
   removal: Removal;
+  /** Apply only when some other tag in the same file matches this (e.g. Software = NovelAI). */
+  when?: RuleMatch;
   /** For removal "group": the ExifTool group to delete, e.g. "JUMBF:all". */
   removeGroup?: string;
   /** Report every tag the rule matches as a single finding per file (used for C2PA, which has dozens of tags). */

@@ -12,6 +12,7 @@ export const HELP = `aiscrub: find and remove AI-generation metadata (uses ExifT
 Usage:
   aiscrub                                     (no arguments, in a terminal) open the step-by-step menu
   aiscrub menu                                open the step-by-step menu
+  aiscrub ui [--port N] [--no-open]           open the web interface in your browser
   aiscrub scan    <files|dirs...> [options]   report AI metadata (changes nothing)
   aiscrub clean   <files|dirs...> [options]   remove it in place, after backing up each file
   aiscrub restore <files|dirs...> [options]   put originals back from their backups
@@ -84,6 +85,8 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
       json: { type: "boolean" },
       yes: { type: "boolean", short: "y" },
       help: { type: "boolean", short: "h" },
+      port: { type: "string" },
+      "no-open": { type: "boolean" },
     },
   });
 
@@ -92,11 +95,11 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     process.stdout.write(HELP);
     return command || v.help ? 0 : 2;
   }
-  if (!["scan", "clean", "restore", "rules"].includes(command)) {
+  if (!["scan", "clean", "restore", "rules", "ui"].includes(command)) {
     process.stderr.write(`Unknown command: ${command}\n\n${HELP}`);
     return 2;
   }
-  if (command !== "rules" && paths.length === 0) {
+  if (command !== "rules" && command !== "ui" && paths.length === 0) {
     process.stderr.write(`aiscrub ${command}: give at least one file or directory.\n`);
     return 2;
   }
@@ -113,6 +116,28 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     preserveFileDate: v["no-preserve-date"] ? false : undefined,
   };
   const options = mergeOptions(fromFile, fromCli);
+
+  if (command === "ui") {
+    const port = v.port === undefined ? 0 : Number(v.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port must be a number from 0 to 65535");
+    const { startUiServer, openBrowser } = await import("./ui/server.js");
+    const ui = await startUiServer({ port, options, log: () => {} });
+    process.stdout.write(
+      `${bold("aiscrub web interface")} is running at:\n\n  ${ui.url}\n\n` +
+        `${v["no-open"] ? "Open that address in your browser." : "Your browser should open it now. If not, copy the address into it."}\n` +
+        `Keep this window open while you use it. Press Ctrl+C here to stop.\n`,
+    );
+    if (!v["no-open"]) openBrowser(ui.url);
+    await new Promise<void>((done) => {
+      const stop = () => done();
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      process.once("SIGHUP", stop); // terminal window closed (Node raises this on Windows too)
+    });
+    process.stdout.write("\nStopping…\n");
+    await ui.close();
+    return 0;
+  }
 
   if (command === "clean" && v["no-backup"] && !v["dry-run"] && !v.yes) {
     if (!process.stdin.isTTY) {
@@ -134,46 +159,37 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     }
 
     const skipped: { path: string; reason: string }[] = [];
-    const files = scrubber.files(paths, {
+    const walkOptions = {
       recursive: v.recursive,
       include: split(v.include),
       exclude: split(v.exclude),
-      // restore works from the backups themselves, so let them through
-      skipSuffixes: command === "restore" ? [] : undefined,
-      onSkip: (path, reason) => skipped.push({ path, reason }),
-    });
+      onSkip: (path: string, reason: string) => skipped.push({ path, reason }),
+    };
+    const files = command === "restore" ? scrubber.restoreTargets(paths, walkOptions) : scrubber.files(paths, walkOptions);
     const n = scrubber.options.concurrency;
     const results: (FileScan | FileCleanResult | RestoreResult)[] = [];
     let exit = 0;
 
     if (command === "scan") {
-      for await (const r of mapOrdered(files, n, (f) => scrubber.scanFile(f))) {
+      const scanSafe = (f: string): Promise<FileScan> =>
+        scrubber.scanFile(f).catch((err) => ({ file: f, writable: false, findings: [], notes: [], error: errText(err) }));
+      for await (const r of mapOrdered(files, n, scanSafe)) {
         results.push(r);
         if (r.findings.length) exit = Math.max(exit, 1);
         if (!v.json) process.stdout.write(formatScan(r) + "\n");
       }
     } else if (command === "clean") {
       const opts = { stripAll: v["strip-all"], dryRun: v["dry-run"], backup: !v["no-backup"], force: v.force };
-      for await (const r of mapOrdered(files, n, (f) => scrubber.cleanFile(f, opts))) {
+      const cleanSafe = (f: string): Promise<FileCleanResult> =>
+        scrubber.cleanFile(f, opts).catch((err) => ({ file: f, status: "error" as const, before: [], remaining: [], actions: [], notes: [], error: errText(err) }));
+      for await (const r of mapOrdered(files, n, cleanSafe)) {
         results.push(r);
         if (r.status === "error") exit = 2;
         else if (r.status === "partial" || r.status === "skipped") exit = Math.max(exit, 1);
         if (!v.json && (r.status !== "nothing-found" || !v.recursive)) process.stdout.write(formatClean(r) + "\n");
       }
     } else {
-      // restore: accept either the files or their backups; collect originals once
-      const seen = new Set<string>();
-      const sfx = scrubber.options.backupSuffix;
-      async function* originals() {
-        for await (const f of files) {
-          const target = f.endsWith(sfx) ? f.slice(0, -sfx.length) : f;
-          if (!seen.has(target)) {
-            seen.add(target);
-            yield target;
-          }
-        }
-      }
-      for await (const r of mapOrdered(originals(), n, (f) => scrubber.restoreFile(f, v["delete-backup"]))) {
+      for await (const r of mapOrdered(files, n, (f) => scrubber.restoreFile(f, v["delete-backup"]))) {
         if (r.status === "no-backup" && v.recursive) continue; // silence for unmodified files in a tree
         results.push(r);
         if (r.status === "error") exit = 2;
@@ -182,7 +198,8 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     }
 
     for (const s of skipped) {
-      if (s.reason === "not found") exit = 2;
+      // A path that could not be read means the run is incomplete: never report that as "all clean".
+      if (!s.reason.startsWith("symbolic link")) exit = 2;
       if (!v.json) process.stderr.write(`${dim("skipped")} ${s.path}: ${s.reason}\n`);
     }
     hooks.onResults?.(command, results);
@@ -211,4 +228,8 @@ function summary(command: string, results: (FileScan | FileCleanResult)[]): stri
     .filter(([, n]) => n)
     .map(([s, n]) => `${n} ${s}`);
   return `\n${bold(`${rs.length} file(s)`)}: ${parts.join(", ") || "none"}.\n${dim(PixelWatermarkNote)}`;
+}
+
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
