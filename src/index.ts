@@ -12,3 +12,8 @@ export { createBackup, restoreBackup, DefaultBackupSuffix } from "./backup.js";
 export { PixelWatermarkNote, c2paDeletable, writableExtensions } from "./capabilities.js";
 export { scanWithEvidence, cleanWithEvidence, evidenceMeta, renderEvidence, writeEvidence, fingerprint, toCsv, toHtml, csvCell } from "./evidence.js";
 export type { EvidenceEntry, EvidenceMeta, EvidenceFormat } from "./evidence.js";
+export { runDoctor, formatDoctor, compareVersions } from "./doctor.js";
+export type { Check, CheckStatus, DoctorReport } from "./doctor.js";
+export { locateFfmpeg, findFfmpeg, bundledFfmpeg, systemFfmpeg } from "./formats/ffmpeg.js";
+export type { FfmpegInfo, FfmpegSource, BundledFfmpegStatus } from "./formats/ffmpeg.js";
+export { FfmpegPins, C2paPins } from "./pins.js";

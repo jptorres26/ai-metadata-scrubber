@@ -10,6 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { exists } from "../backup.js";
 import { loadC2pa } from "../formats/c2pa.js";
+import { ffmpegVersion } from "../formats/ffmpeg.js";
 import { cleanWithEvidence, evidenceMeta, renderEvidence, scanStatus, scanWithEvidence, type EvidenceEntry, type EvidenceFormat, type EvidenceMeta } from "../evidence.js";
 import { PixelWatermarkNote } from "../capabilities.js";
 import { mergeOptions, type ScrubberOptions } from "../config.js";
@@ -192,7 +193,8 @@ export async function startUiServer(opts: UiServerOptions = {}): Promise<UiServe
         categories: CategoryInfos,
         backupSuffix: s.options.backupSuffix,
         watermarkNote: PixelWatermarkNote,
-        ffmpeg: !!s.ffmpegPath,
+        ffmpeg: s.ffmpeg ? { source: s.ffmpeg.source, version: (await ffmpegVersion(s.ffmpeg.path)) ?? null } : null,
+        app: process.env["AISCRUB_APP"] === "1",
         c2paReader: !!(await loadC2pa()),
       };
     } finally {

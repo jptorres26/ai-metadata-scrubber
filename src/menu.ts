@@ -26,14 +26,29 @@ export interface MenuIO {
 }
 
 class Prompter {
-  private readonly lines: AsyncIterator<string>;
+  // Lines typed (or piped) ahead of the question that reads them. Kept here rather than using
+  // readline's async iterator, which on newer Node drops buffered lines once the input closes.
+  private readonly queued: string[] = [];
+  private waiting: ((line: string | undefined) => void) | undefined;
+  private closed = false;
   busy = false;
 
   constructor(
     private readonly rl: Interface,
     private readonly out: NodeJS.WritableStream,
   ) {
-    this.lines = rl[Symbol.asyncIterator]();
+    rl.on("line", (line) => {
+      const w = this.waiting;
+      this.waiting = undefined;
+      if (w) w(line);
+      else this.queued.push(line);
+    });
+    rl.on("close", () => {
+      this.closed = true;
+      const w = this.waiting;
+      this.waiting = undefined;
+      w?.(undefined);
+    });
     rl.on("SIGINT", () => {
       if (this.busy) {
         // Ctrl+C while a command runs: stop now. Files are written via ExifTool's
@@ -50,11 +65,16 @@ class Prompter {
   }
 
   async ask(question: string): Promise<string> {
-    this.rl.setPrompt(question);
-    this.rl.prompt();
-    const r = await this.lines.next();
-    if (r.done) throw new MenuClosed();
-    return r.value.trim();
+    if (this.closed) {
+      // Input already ended (piped answers): newer Node refuses prompt() on a closed readline.
+      this.out.write(question);
+    } else {
+      this.rl.setPrompt(question);
+      this.rl.prompt();
+    }
+    const line = this.queued.length ? this.queued.shift() : this.closed ? undefined : await new Promise<string | undefined>((ok) => (this.waiting = ok));
+    if (line === undefined) throw new MenuClosed();
+    return line.trim();
   }
 
   async choose<T>(title: string, choices: Choice<T>[], defaultIndex = 0): Promise<T> {
@@ -122,7 +142,7 @@ const FileTypes: Choice<string[]>[] = [
 
 const Categories: Choice<string>[] = CategoryInfos.map((c) => ({ label: c.label, hint: c.hint, value: c.id }));
 
-type Action = "scan" | "clean" | "strip" | "restore" | "rules" | "quit";
+type Action = "scan" | "clean" | "strip" | "restore" | "rules" | "doctor" | "quit";
 
 export async function runMenu(io: MenuIO = { input: process.stdin, output: process.stdout }): Promise<number> {
   const tty = (io.output as NodeJS.WriteStream).isTTY === true && (io.input as NodeJS.ReadStream).isTTY === true;
@@ -141,12 +161,13 @@ export async function runMenu(io: MenuIO = { input: process.stdin, output: proce
         { label: "Remove ALL metadata", hint: "keeps only rotation and colour profile", value: "strip" },
         { label: "Undo: put the original files back", hint: "from the backups", value: "restore" },
         { label: "Show what it looks for", value: "rules" },
+        { label: "Check that everything works", hint: "ExifTool, ffmpeg, Content Credentials reader", value: "doctor" },
         { label: "Quit", value: "quit" },
       ]);
       if (action === "quit") break;
 
-      if (action === "rules") {
-        await run(p, ["rules"]);
+      if (action === "rules" || action === "doctor") {
+        await run(p, [action]);
         await p.ask(dim("\nPress Enter to go back to the menu. "));
         continue;
       }

@@ -4,7 +4,41 @@
 It is a command-line tool built on a TypeScript library, and it uses [`exiftool-vendored`](https://github.com/photostructure/exiftool-vendored.js), which bundles ExifTool.
 For formats ExifTool can only read (Office, OpenDocument, EPUB, SVG, HTML, MP3, FLAC, Ogg, WAV, AVI, MKV, ZIP), aiscrub has its own cleaners, and it rewrites PDFs so removed values are really gone.
 
-## Easiest way: the web page
+## No setup at all: the standalone app
+
+The app is one file that includes everything aiscrub needs: Node.js, ExifTool, ffmpeg and the Content Credentials reader. Nothing else needs installing (on macOS and Linux it uses the system's own Perl, which macOS always includes).
+
+**Build it on your own computer** (needs Node 22+ once, for the build only):
+
+```bash
+cd ai-metadata-scrubber
+npm ci
+npm run build:app
+```
+
+This downloads the official Node.js 26 LTS from nodejs.org and checks it against nodejs.org's published SHA-256 list. It also checks the bundled ffmpeg and C2PA library against their pinned SHA-256 (see `src/pins.ts`), builds `release/aiscrub-<system>-<cpu>` (about 200 MB) and runs the app's own `aiscrub doctor` to prove it works. It takes a minute or two. The app is built for the system it's built on. To build for other systems, use the **build-app** workflow on GitHub (Actions tab → build-app → Run workflow); it uses your Actions minutes.
+
+**Use it** like the `aiscrub` command:
+
+```bash
+./release/aiscrub-macos-arm64 doctor
+```
+
+```bash
+./release/aiscrub-macos-arm64 scan ~/Downloads
+```
+
+```bash
+./release/aiscrub-macos-arm64 ui
+```
+
+With no arguments, or when double-clicked, it opens the step-by-step menu. You can move the file anywhere, for example to `/usr/local/bin/aiscrub`.
+
+- **First start** unpacks the app's files once (about 170 MB, about 2 seconds) into `~/Library/Caches/aiscrub` (macOS), `~/.cache/aiscrub` (Linux) or `%LOCALAPPDATA%\aiscrub` (Windows), checking every file's SHA-256. Later starts take a fraction of a second. If a file there is changed or deleted, the next start unpacks it again. Folders from older builds are removed after a week unused. `AISCRUB_CACHE_DIR` picks another folder.
+- **Downloaded from GitHub** (a workflow artifact), macOS blocks it at first because it isn't signed with an Apple Developer ID. Unzip it, then run `xattr -d com.apple.quarantine aiscrub-macos-arm64` once. An app you built yourself isn't affected.
+- **Licenses:** the build writes `release/THIRD-PARTY-NOTICES.txt` listing every included package and its license. The bundled ffmpeg is GPL-licensed; if you give the app to other people, give them that file too.
+
+## Easiest way with Node installed: the web page
 
 1. Install [Node.js](https://nodejs.org) version 22 or newer (one time only).
 2. Download this project and unzip it. On GitHub: **Code → Download ZIP**.
@@ -54,13 +88,13 @@ Choose 1-6 [Enter = 1]:
 
 ## Setup (terminal)
 
-Prerequisites: Node 22 or newer. On Linux and macOS, `perl` must be on the PATH (ExifTool is a Perl program). Windows uses the bundled `exiftool.exe`.
+Prerequisites: Node 22 or newer. On Linux and macOS, `perl` (ExifTool is a Perl program): macOS includes it, and so do almost all Linux systems. Windows uses the bundled `exiftool.exe`. Everything else comes with `npm install`:
 
-Optional extras:
+- **ffmpeg** cleans AIFF, WMA/WMV/ASF, FLV, MPEG, MPEG-TS and WavPack files, MP4 files made of fragments, and Ogg files with more than one stream. aiscrub uses, in this order: `ffmpegPath` from the config file; an ffmpeg installed on the computer (PATH, or Homebrew on macOS), because that one is usually the newest, with the latest security fixes; else the copy that npm installs with [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static). That copy is older (6.0 on Apple-silicon Macs, 6.1.1 on Intel Macs and Windows, 7.0.2 on Linux), and its installer doesn't check what it downloads. So aiscrub checks it against a pinned SHA-256 and won't use it if it differs. For the newest ffmpeg: `brew install ffmpeg` (macOS), `winget install ffmpeg` (Windows) or `sudo apt install ffmpeg` (Debian/Ubuntu).
+- **Content Credentials details** come from [`@contentauth/c2pa-node`](https://github.com/contentauth/c2pa-js/tree/main/packages/c2pa-node), the Content Authenticity Initiative's reader. It is a required dependency: if its prebuilt library can't be downloaded, `npm install` fails instead of quietly running without it. It never connects to the internet.
+- Perl's Archive::Zip is not needed: aiscrub reads Word, Excel, PowerPoint, OpenDocument and EPUB files itself.
 
-- **ffmpeg** cleans AIFF, WMA/WMV/ASF, FLV, MPEG, MPEG-TS and WavPack files, MP4 files made of fragments, and Ogg files with more than one stream. Without it those files are scan-only. Install with `brew install ffmpeg` (macOS), `winget install ffmpeg` (Windows) or `sudo apt install ffmpeg` (Debian/Ubuntu). aiscrub finds it on the PATH, or set `ffmpegPath` in the config file.
-- **Content Credentials details** come from [`@contentauth/c2pa-node`](https://github.com/contentauth/c2pa-js/tree/main/packages/c2pa-node), the Content Authenticity Initiative's reader. npm installs it as an optional dependency. If it can't install on your system, aiscrub still finds and removes C2PA, but doesn't show who signed it or what it says. It never connects to the internet.
-- Perl's Archive::Zip is no longer needed: aiscrub reads Word, Excel, PowerPoint, OpenDocument and EPUB files itself.
+**Check the setup** with `aiscrub doctor` (or menu → **Check that everything works**). It shows each piece, its version, where it came from (bundled, system or config) and whether the pinned checksums match. It exits with code 2 if something aiscrub needs is missing.
 
 ```bash
 cd ai-metadata-scrubber
@@ -71,7 +105,7 @@ npm link        # optional: puts `aiscrub` on your PATH
 
 A global `npm i -g exiftool-vendored` doesn't help here. Node never loads global packages through `import`, so this project installs its own copy, and your global one stays as it is.
 
-To check the setup, run `npm test`. It should end with `# fail 0`. The audio and video tests are skipped when ffmpeg isn't installed, and one more test is skipped when run as root.
+To run the tests, run `npm test`. It should end with `# fail 0`. One test is skipped when run as root.
 
 ## What it detects
 
@@ -173,7 +207,7 @@ The SHA-256 covers the whole file, so it changes whenever metadata is removed; f
 - **Invisible watermarks are not checked.** C2PA's TrustMark watermark detector needs AI models downloaded from Adobe at run time, so it is not included; removing such a watermark would mean re-encoding the pixels anyway, which this tool never does.
 - **C2PA removal** covers JPEG, PNG, WebP, GIF, TIFF-based files, QuickTime-based files (MP4, MOV, HEIC, AVIF), PDF, SVG, WAV, AVI, MP3 and Office/EPUB packages. Anything left is reported as *partly cleaned*.
 - **PDF:** the rewrite is skipped for signed PDFs (it would break the signature), encrypted PDFs and PDFs over 1 GB; ExifTool's edit then hides the old values but they stay recoverable inside the file, and the result says so. If a removed value also appears in the page text, the result warns you.
-- **Not handled:** password-protected Office files (remove the password in Office first), encrypted ZIP entries, ZIP64 archives over 4 GB, and, without ffmpeg, MP4 files made of fragments (some DASH/streaming files) and RF64 WAV files.
+- **Not handled:** password-protected Office files (remove the password in Office first), encrypted ZIP entries, ZIP64 archives over 4 GB, and, if no working ffmpeg is found (`aiscrub doctor` says why), MP4 files made of fragments (some DASH/streaming files) and RF64 WAV files.
 - **Scan-only formats** are reported as *skipped* by `clean`. Most are covered by ExifTool or a cleaner above; the rest need ffmpeg or aren't supported.
 - **Detection is pattern-based.** The `generator` and `ai-labels` rules can flag a real photo whose caption mentions an AI tool. Run `scan` first, or use `--min-confidence high`.
 - **Made by code libraries** (`code-built`) is a hint too. On 1,132 real-world PDFs from the pdf.js test set it flagged 56 (5%): 13 from the AI-chat-tool libraries and 43 from server-side generators, mostly iText and TCPDF (banks, invoices, government forms). On purpose, it does *not* flag tools that ordinary apps and people use every day: Chrome's normal Print to PDF (Skia), macOS Quartz, LaTeX, Ghostscript, cairo, ImageMagick and FFmpeg. Flagging those would mark most PDFs and videos. Files with no metadata at all (for example images saved with Pillow, PDFs from fpdf2) can't be caught by any metadata check.
@@ -228,8 +262,12 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `src/ui/server.ts` | the local web server behind `aiscrub ui` (127.0.0.1 only, sign-in token, strict CSP) |
 | `ui/` | the web page (`index.html`, `app.js`, `style.css`), no framework and no build step |
 | `src/cli.ts` | entry point |
+| `src/doctor.ts` | `aiscrub doctor`: checks Node, ExifTool, Perl, ffmpeg and the C2PA reader |
+| `src/pins.ts` | SHA-256 of the prebuilt ffmpeg and C2PA binaries that npm downloads |
+| `src/app/launcher.cts`, `scripts/build-app.mjs` | the standalone app: its start-up code (unpacks and checks the bundled files) and its build |
 | `aiscrub-ui.command`, `aiscrub-ui.cmd` | double-click launchers for the web page (macOS, Windows) |
 | `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers for the terminal menu (macOS, Windows) |
-| `test/` | `node:test` suites; `formats.test.ts` builds its samples in code (and with ffmpeg when installed) |
-| `.github/workflows/test.yml` | tests on Linux, macOS and Windows. Runs only when started by hand from the Actions tab, because a private repository's runs use your Actions minutes |
+| `test/` | `node:test` suites; `formats.test.ts` builds its samples in code (and with ffmpeg) |
+| `.github/workflows/test.yml` | tests on Linux, macOS and Windows with Node 22 and 26. Runs only when started by hand from the Actions tab, because a private repository's runs use your Actions minutes |
+| `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (also by hand only) |
 | `test/fixtures/c2pa-CA.jpg` | Content Credentials sample from the [c2pa-rs](https://github.com/contentauth/c2pa-rs) test fixtures (MIT/Apache-2.0) |

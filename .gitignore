@@ -3,3 +3,5 @@ dist/
 dist-test/
 *.aiscrub.bak
 *_original
+release/
+.cache/

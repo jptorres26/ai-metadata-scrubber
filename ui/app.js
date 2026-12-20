@@ -221,10 +221,12 @@ function setupOptions() {
   }
   $("opt-backup").addEventListener("change", () => ($("backup-warning").hidden = $("opt-backup").checked));
   const extras = [
-    info.ffmpeg ? "ffmpeg found (AIFF, WMA, FLV and other formats can be cleaned)" : "ffmpeg not installed (AIFF, WMA, FLV and similar files can only be checked)",
+    info.ffmpeg
+      ? `ffmpeg ${info.ffmpeg.version ?? ""} (${info.ffmpeg.source === "bundled" ? "bundled copy" : info.ffmpeg.source === "config" ? "from your config" : "installed on this computer"})`.replace("  ", " ")
+      : "no working ffmpeg (AIFF, WMA, FLV and similar files can only be checked; run aiscrub doctor)",
     info.c2paReader ? "Content Credentials reader on" : "Content Credentials reader not installed (C2PA is still found and removed)",
   ];
-  $("footnote").textContent = `${info.watermarkNote} Uses ExifTool ${info.exiftool}; ${extras.join("; ")}.`;
+  $("footnote").textContent = `${info.watermarkNote} Uses ExifTool ${info.exiftool}; ${extras.join("; ")}.${info.app ? " Running as the standalone app." : ""}`;
 }
 
 function scope() {

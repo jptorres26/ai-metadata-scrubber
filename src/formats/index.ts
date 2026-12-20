@@ -22,5 +22,6 @@ export const HandlerGroups = new Set(["OOXML", "ODF", "EPUB", "SVG", "HTML", "ID
 
 export type { FormatHandler, CleanRequest, CleanOutcome, ExtraContext } from "./types.js";
 export { UnsupportedLayout } from "./types.js";
-export { findFfmpeg, ffmpegStrip, FfmpegExtensions, FfmpegOnlyExtensions } from "./ffmpeg.js";
+export { bundledFfmpeg, ffmpegStrip, ffmpegVersion, FfmpegExtensions, FfmpegOnlyExtensions, findFfmpeg, locateFfmpeg, sha256File, systemFfmpeg } from "./ffmpeg.js";
+export type { BundledFfmpegStatus, FfmpegInfo, FfmpegSource } from "./ffmpeg.js";
 export { archiveDepth, currentArchiveDepth, extractMember, loadArchive, members, MaxArchiveDepth, MemberSep, tempDir } from "./archive.js";

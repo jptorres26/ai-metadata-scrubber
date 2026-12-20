@@ -28,14 +28,17 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build:app": "node scripts/build-app.mjs",
     "menu": "node dist/cli.js menu",
     "test": "npm run build && tsc -p tsconfig.test.json && node --test --test-concurrency=1 dist-test/*.test.js",
     "ui": "node dist/cli.js ui"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
+    "@contentauth/c2pa-node": "^0.12.5",
     "exiftool-vendored": "^39.6.0",
-    "fast-xml-parser": "^5.12.1"
+    "fast-xml-parser": "^5.12.1",
+    "ffmpeg-static": "^5.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -44,8 +47,5 @@
   "license": "MIT",
   "overrides": {
     "unzipper": "^0.12.5"
-  },
-  "optionalDependencies": {
-    "@contentauth/c2pa-node": "^0.12.5"
   }
 }

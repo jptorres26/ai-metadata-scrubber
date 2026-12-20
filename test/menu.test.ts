@@ -51,8 +51,8 @@ test("menu: scan a folder (bad path is re-asked), then quit", async () => {
   const folder = join(dir, "scan me");
   await mkdir(folder);
   await put(folder, "ai.png", makePng({ parameters: "Steps: 20, Sampler: Euler a, CFG scale: 7" }));
-  // 1=scan, bad path, good path, done, subfolders=yes, all files, everything, report=yes, Enter, 6=quit
-  const { code, out } = await menu(["1", "/no/such/place", folder, "", "", "", "", "", "", "6"]);
+  // 1=scan, bad path, good path, done, subfolders=yes, all files, everything, report=yes, Enter, 7=quit
+  const { code, out } = await menu(["1", "/no/such/place", folder, "", "", "", "", "", "", "7"]);
   assert.equal(code, 1, out); // exit code of the last command: AI metadata found
   assert.match(out, /Can't find "\/no\/such\/place"/);
   assert.match(out, /Running: aiscrub scan -r /);
@@ -71,7 +71,7 @@ test("menu: preview then decline changes nothing", async () => {
   const f = await put(folder, "ai.png", makePng({ parameters: "Steps: 20, Sampler: Euler a, CFG scale: 7" }));
   const h = await sha256(f);
   // 2=remove, path, done, subfolders, all files, everything, backup=yes, preview=yes, report=yes, go ahead=default no, Enter, quit
-  const { out } = await menu(["2", folder, "", "", "", "", "", "", "", "", "", "6"]);
+  const { out } = await menu(["2", folder, "", "", "", "", "", "", "", "", "", "7"]);
   assert.match(out, /would remove/);
   assert.match(out, /No files were changed/);
   assert.equal(await sha256(f), h);
@@ -86,7 +86,7 @@ test("menu: preview, confirm, clean with backup, then undo from the menu", async
   const { code, out } = await menu([
     "2", folder, "", "", "", "", "", "", "", "y", "", // clean, report, confirm
     "4", folder, "", "", "y", "", // restore, delete backups
-    "6",
+    "7",
   ]);
   assert.equal(code, 0, out);
   assert.match(out, /cleaned/);
@@ -101,7 +101,7 @@ test("menu: choosing no backup needs a typed yes", async () => {
   const src = await put(dir, "src.png", makePng({ parameters: "Steps: 20, Sampler: Euler a, CFG scale: 7" }));
   await copyFile(src, join(folder, "ai.png"));
   // backup? n, then just Enter (keeps backups), preview? n, report? n
-  const { out } = await menu(["2", folder, "", "", "", "", "n", "", "n", "n", "", "6"]);
+  const { out } = await menu(["2", folder, "", "", "", "", "n", "", "n", "n", "", "7"]);
   assert.match(out, /cannot be undone/);
   assert.doesNotMatch(out, /--no-backup/);
   assert.deepEqual((await readdir(folder)).sort(), ["ai.png", "ai.png.aiscrub.bak"]);

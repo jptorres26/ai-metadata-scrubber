@@ -8,9 +8,10 @@ import { Defaults, validateOptions, type ScrubberOptions } from "./config.js";
 import { writeTempExiftoolConfig, type TempConfig } from "./exiftoolConfig.js";
 import { judgeOfficeStructure, OfficeExtensions, readOfficeStructure } from "./office.js";
 import {
-  archiveDepth, currentArchiveDepth, extractMember, ffmpegStrip, FfmpegExtensions, FfmpegOnlyExtensions, findFfmpeg, handlerFor, HandlerGroups,
+  archiveDepth, currentArchiveDepth, extractMember, ffmpegStrip, FfmpegExtensions, FfmpegOnlyExtensions, locateFfmpeg, handlerFor, HandlerGroups,
   Handlers, loadArchive, MaxArchiveDepth, members, MemberSep, tempDir, UnsupportedLayout,
 } from "./formats/index.js";
+import type { FfmpegInfo } from "./formats/ffmpeg.js";
 import { purgePdf } from "./formats/pdf.js";
 import { readC2paExtra } from "./formats/c2pa.js";
 import { AiPngKeywords, BuiltinCategories, BuiltinRules } from "./rules/builtin.js";
@@ -90,8 +91,8 @@ export class Scrubber {
     options: ScrubberOptions,
     private readonly et: ExifTool,
     private readonly config: TempConfig,
-    /** ffmpeg found on this computer, if any (used for formats without a built-in cleaner). */
-    readonly ffmpegPath?: string,
+    /** The ffmpeg in use, if any (for formats without a built-in cleaner): config, the computer's own, or the bundled copy. */
+    readonly ffmpeg?: FfmpegInfo,
   ) {
     this.options = { ...Defaults, ...options };
     const disabled = new Set(options.disableRules ?? []);
@@ -127,9 +128,21 @@ export class Scrubber {
       taskTimeoutMillis: 120_000,
       ...(options.exiftoolPath ? { exiftoolPath: options.exiftoolPath } : {}),
     });
-    const ffmpegPath = options.formatCleaners === false ? undefined : await findFfmpeg(options.ffmpegPath);
-    if (options.ffmpegPath && !ffmpegPath) throw new Error(`ffmpegPath: ${options.ffmpegPath} is not an executable file`);
-    return new Scrubber(options, et, config, ffmpegPath);
+    const ffmpeg = options.formatCleaners === false ? undefined : await locateFfmpeg(options.ffmpegPath);
+    if (options.ffmpegPath && !ffmpeg) throw new Error(`ffmpegPath: ${options.ffmpegPath} is not an executable file`);
+    return new Scrubber(options, et, config, ffmpeg);
+  }
+
+  /** Path of the ffmpeg in use, if any. */
+  get ffmpegPath(): string | undefined {
+    return this.ffmpeg?.path;
+  }
+
+  /** Says which ffmpeg did the work when it was the bundled copy (the computer's own is usually newer). */
+  private ffmpegUsedNote(): string[] {
+    return this.ffmpeg?.source === "bundled"
+      ? ["ffmpeg is not installed on this computer, so the copy bundled with aiscrub did this (`aiscrub doctor` shows its version)."]
+      : [];
   }
 
   async end(): Promise<void> {
@@ -205,7 +218,10 @@ export class Scrubber {
     const findings = mergeC2paFindings(matchTags(toTagValues(raw), this.compiled), raw);
     notes.push(...formatNotes(fileType, writable, { cleaner: handler?.label, purgePdf: this.options.purgePdf }));
     if (!writable && this.options.formatCleaners && FfmpegOnlyExtensions.has(ext)) {
-      notes.push("Install ffmpeg (macOS: `brew install ffmpeg`, Windows: `winget install ffmpeg`) to clean this format; it is found automatically.");
+      notes.push(
+        "No working ffmpeg was found (the bundled copy is missing or failed its check), so this format can't be cleaned. " +
+          "Run `aiscrub doctor` to see why, or install ffmpeg (macOS: `brew install ffmpeg`, Windows: `winget install ffmpeg`).",
+      );
     }
     const officeRule = this.activeRules.find((r) => r.detector === "office-structure");
     if (officeRule && OfficeExtensions.has(ext)) {
@@ -444,6 +460,7 @@ export class Scrubber {
               "ExifTool can't edit MP4 files made of fragments (as used for streaming), so ffmpeg rewrote it as a regular MP4. " +
                 "The audio and video are copied unchanged; it plays the same, but a streaming server that needs fragments may need it packaged again.",
               ...r.notes,
+              ...this.ffmpegUsedNote(),
             );
           } catch (e) {
             return rollback(`Write failed: ${msg}; ffmpeg also failed: ${cleanError(e)}.`);
@@ -489,7 +506,9 @@ export class Scrubber {
           if (!(err instanceof UnsupportedLayout && this.ffmpegPath && FfmpegExtensions.has(ext))) throw err;
           r = await ffmpegStrip(file, this.ffmpegPath);
           r.notes.unshift(`The built-in cleaner can't handle this file (${err.message}), so ffmpeg was used.`);
+          r.notes.push(...this.ffmpegUsedNote());
         }
+        if (handler!.id === "ffmpeg") r.notes.push(...this.ffmpegUsedNote());
         result.notes.push(...r.notes);
         if (r.actions.length) result.actions = [...p.actions, ...r.actions];
       } catch (err) {

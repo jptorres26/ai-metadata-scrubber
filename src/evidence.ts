@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
+import { ffmpegVersion } from "./formats/ffmpeg.js";
 import type { Finding } from "./scan.js";
 import type { CleanOptions, FileCleanResult, FileScan, Scrubber } from "./scrubber.js";
 
@@ -30,6 +31,10 @@ export interface EvidenceMeta {
   tool: string;
   toolVersion: string;
   exiftoolVersion?: string;
+  /** The ffmpeg in use and where it came from, e.g. "7.1.1 (system)" or "6.0 (bundled)". */
+  ffmpeg?: string;
+  /** "Node v22.x" or "Node v26.x (standalone app)". */
+  runtime?: string;
   command: string;
   options: Record<string, unknown>;
   createdAt: string;
@@ -207,7 +212,7 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.1rem 1rem;margin:.6re
 <h1>aiscrub ${escapeHtml(meta.command)} report</h1>
 <dl>
 <dt>Created</dt><dd>${escapeHtml(meta.createdAt)}</dd>
-<dt>Tool</dt><dd>${escapeHtml(meta.tool)} ${escapeHtml(meta.toolVersion)}${meta.exiftoolVersion ? ` · ExifTool ${escapeHtml(meta.exiftoolVersion)}` : ""}</dd>
+<dt>Tool</dt><dd>${escapeHtml(meta.tool)} ${escapeHtml(meta.toolVersion)}${meta.exiftoolVersion ? ` · ExifTool ${escapeHtml(meta.exiftoolVersion)}` : ""}${meta.ffmpeg ? ` · ffmpeg ${escapeHtml(meta.ffmpeg)}` : ""}${meta.runtime ? ` · ${escapeHtml(meta.runtime)}` : ""}</dd>
 <dt>Files</dt><dd>${entries.length}: ${statuses.map((s) => `${count(s)} ${escapeHtml(s)}`).join(", ")}</dd>
 ${opts.length ? `<dt>Options</dt><dd><code>${escapeHtml(opts.map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : v}`).join(" "))}</code></dd>` : ""}
 </dl>
@@ -245,6 +250,8 @@ export async function evidenceMeta(scrubber: Scrubber, command: string, options:
     tool: "aiscrub",
     toolVersion: await toolVersion(),
     exiftoolVersion: await scrubber.exiftoolVersion().catch(() => undefined),
+    ffmpeg: scrubber.ffmpeg ? `${(await ffmpegVersion(scrubber.ffmpeg.path)) ?? "unknown version"} (${scrubber.ffmpeg.source})` : undefined,
+    runtime: `Node ${process.version}${process.env["AISCRUB_APP"] === "1" ? " (standalone app)" : ""}`,
     command,
     options,
     createdAt: new Date().toISOString(),

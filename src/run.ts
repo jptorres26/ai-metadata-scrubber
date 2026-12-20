@@ -18,6 +18,7 @@ Usage:
   aiscrub clean   <files|dirs...> [options]   remove it in place, after backing up each file
   aiscrub restore <files|dirs...> [options]   put originals back from their backups
   aiscrub rules   [options]                   list the active detection rules
+  aiscrub doctor  [--json]                    check that ExifTool, Perl, ffmpeg and the C2PA reader work
 
 Selection:
   -r, --recursive            descend into subfolders (default; --no-recursive to stay at the top level)
@@ -101,11 +102,11 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     process.stdout.write(HELP);
     return command || v.help ? 0 : 2;
   }
-  if (!["scan", "clean", "restore", "rules", "ui"].includes(command)) {
+  if (!["scan", "clean", "restore", "rules", "ui", "doctor"].includes(command)) {
     process.stderr.write(`Unknown command: ${command}\n\n${HELP}`);
     return 2;
   }
-  if (command !== "rules" && command !== "ui" && paths.length === 0) {
+  if (command !== "rules" && command !== "ui" && command !== "doctor" && paths.length === 0) {
     process.stderr.write(`aiscrub ${command}: give at least one file or directory.\n`);
     return 2;
   }
@@ -135,6 +136,13 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     preserveFileDate: v["no-preserve-date"] ? false : undefined,
   };
   const options = mergeOptions(fromFile, fromCli);
+
+  if (command === "doctor") {
+    const { formatDoctor, runDoctor } = await import("./doctor.js");
+    const report = await runDoctor(options);
+    process.stdout.write(v.json ? JSON.stringify(report, null, 2) + "\n" : formatDoctor(report));
+    return report.ok ? 0 : 2;
+  }
 
   if (command === "ui") {
     const port = v.port === undefined ? 0 : Number(v.port);

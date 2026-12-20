@@ -1,0 +1,72 @@
+name: build-app
+
+# Builds the standalone app (one executable per system, Node included) and uploads each as an
+# artifact of the run. Started by hand only (Actions tab > build-app > Run workflow), because a
+# private repository's runs use the account's Actions minutes, and macOS minutes count 10x.
+# Each system must be built on that system: npm installs per-system copies of ExifTool, ffmpeg
+# and the C2PA library.
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: "Which systems to build for"
+        type: choice
+        default: macos-arm64
+        options: [all, macos-arm64, macos-x64, linux-x64, linux-arm64, windows-x64]
+
+permissions:
+  contents: read
+
+jobs:
+  pick:
+    name: pick systems
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - id: pick
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+        run: |
+          node -e '
+            const all = [
+              { target: "macos-arm64", os: "macos-latest" },
+              { target: "macos-x64", os: "macos-15-intel" },
+              { target: "linux-x64", os: "ubuntu-latest" },
+              { target: "linux-arm64", os: "ubuntu-24.04-arm" },
+              { target: "windows-x64", os: "windows-latest" },
+            ];
+            const want = process.env.SYSTEMS;
+            const picked = want === "all" ? all : all.filter((t) => t.target === want);
+            if (!picked.length) { console.error("unknown system: " + want); process.exit(1); }
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify(picked) + "\n");
+          '
+
+  build:
+    name: ${{ matrix.target }}
+    needs: pick
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.pick.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      # Downloads the pinned Node (checked against nodejs.org's SHASUMS256.txt), checks the
+      # ffmpeg and C2PA pins, builds, then runs the app's own `doctor` as a smoke test.
+      - run: npm run build:app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aiscrub-${{ matrix.target }}
+          path: |
+            release/aiscrub-*
+            release/THIRD-PARTY-NOTICES.txt
+          retention-days: 14
+          if-no-files-found: error

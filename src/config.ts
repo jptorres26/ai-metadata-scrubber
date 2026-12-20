@@ -36,7 +36,7 @@ export interface ScrubberOptions {
   c2paDetails?: boolean;
   /** Look inside .zip archives and clean the files in them. Default true. */
   scanArchives?: boolean;
-  /** ffmpeg to use for audio/video formats without a built-in cleaner (AIFF, ...). Default: "ffmpeg" on PATH, if any. */
+  /** ffmpeg to use for audio/video formats without a built-in cleaner (AIFF, ...). Default: one installed on the computer (PATH, Homebrew), else the bundled copy if it matches its pinned SHA-256. */
   ffmpegPath?: string;
 }
 
