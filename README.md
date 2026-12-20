@@ -18,6 +18,8 @@ The page has two tabs:
 - **Files on this computer** changes files where they are. Choose files or folders (paste a path or click **Browse…**), pick options, then **Check for AI metadata** (changes nothing), **Remove AI metadata…**, **Remove ALL metadata…** or **Undo: put originals back…**. Removing always shows a preview first, and nothing changes until you click **Yes, change these files**. Backups are on by default.
 - **Clean a copy (drag & drop)** leaves your files alone. Drop files on the page and download the cleaned copies.
 
+**Updating:** run `git pull` in the project folder (or download the ZIP again), then double-click the launcher as usual. It rebuilds on every start and reinstalls packages when they changed, so you never run an old version. From a terminal instead, run `npm install` and `npm run build` after pulling.
+
 From a terminal: `aiscrub ui` (add `--port 8123` for a fixed port, `--no-open` to not open the browser).
 
 The page runs only on your own computer (`127.0.0.1`) and nothing is uploaded to the internet. It is locked to the browser that opened the address printed in the terminal: other websites and other programs' pages can't use it.
