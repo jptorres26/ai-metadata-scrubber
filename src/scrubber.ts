@@ -5,6 +5,7 @@ import { createBackup, exists, restoreBackup, sameContent } from "./backup.js";
 import { c2paDeletable, formatNotes, isWritable, mismatchedExtension } from "./capabilities.js";
 import { Defaults, validateOptions, type ScrubberOptions } from "./config.js";
 import { writeTempExiftoolConfig, type TempConfig } from "./exiftoolConfig.js";
+import { judgeOfficeStructure, OfficeExtensions, readOfficeStructure } from "./office.js";
 import { AiPngKeywords, BuiltinCategories, BuiltinRules } from "./rules/builtin.js";
 import { ConfidenceRank, type Rule } from "./rules/types.js";
 import { compileRule, matchTags, toTagValues, type CompiledRule, type Finding } from "./scan.js";
@@ -160,6 +161,29 @@ export class Scrubber {
     const exifErr = raw["ExifTool:Error"] ?? missingModuleError(raw);
     const findings = matchTags(toTagValues(raw), this.compiled);
     const notes = formatNotes(fileType, writable);
+    const officeRule = this.activeRules.find((r) => r.detector === "office-structure");
+    // Without Archive::Zip, ExifTool calls these files plain "ZIP": go by the file name then.
+    const officeExt = (detectedExt && detectedExt.toLowerCase() !== "zip" ? detectedExt : extname(file).slice(1)).toLowerCase();
+    if (officeRule && OfficeExtensions.has(officeExt)) {
+      const structure = await readOfficeStructure(file).catch(() => undefined);
+      const verdict = structure && judgeOfficeStructure(structure);
+      if (verdict?.builtByProgram) {
+        findings.push({
+          ruleId: officeRule.id,
+          category: officeRule.category,
+          confidence: officeRule.confidence,
+          description: officeRule.description,
+          key: "ZIP:Structure",
+          writeTag: "ZIP:Structure",
+          preview: verdict.reasons.join("; "),
+          removal: "none",
+        });
+        notes.push(
+          "To make it an ordinary Office file, open it in Word, Excel or PowerPoint and use Save As. Turn on " +
+            "\"Remove personal information from this file on save\" first (Mac: Review > Protect Document) so your name isn't added.",
+        );
+      }
+    }
     const realExt = mismatchedExtension(file, detectedExt);
     if (realExt) notes.push(misnamedNote(file, fileType, realExt));
     if (findings.some((f) => f.category === "c2pa") && !c2paDeletable(fileType)) {

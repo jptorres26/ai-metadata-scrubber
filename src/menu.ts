@@ -153,7 +153,7 @@ export async function runMenu(io: MenuIO = { input: process.stdin, output: proce
       const argv: string[] = [action === "strip" ? "clean" : action];
       const paths = await askPaths(p);
       if (await anyDirectory(paths)) {
-        if (await p.yesNo("\nAlso look inside subfolders?", true)) argv.push("-r");
+        argv.push((await p.yesNo("\nAlso look inside subfolders?", true)) ? "-r" : "--no-recursive");
       }
 
       if (action !== "restore") {

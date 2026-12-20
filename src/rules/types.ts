@@ -45,4 +45,9 @@ export interface Rule {
   removeGroup?: string;
   /** Report every tag the rule matches as a single finding per file (used for C2PA, which has dozens of tags). */
   collapse?: boolean;
+  /**
+   * Built-in check that looks at the file itself instead of its tags (its `match` never matches).
+   * "office-structure": Word/Excel/PowerPoint files built by a program rather than saved by an office app.
+   */
+  detector?: "office-structure";
 }

@@ -246,6 +246,18 @@ export const BuiltinRules: Rule[] = [
     },
     removal: "list-item",
   },
+  {
+    id: "office-built-by-program",
+    category: "office-build",
+    description:
+      "Office file built or re-packed by a program (as AI chat tools do), not saved by an office app. " +
+      "Report exports and other code produce such files too",
+    confidence: "low",
+    // Checked by reading the file's ZIP structure (src/office.ts), not by tag matching.
+    match: { tag: "(?!)" },
+    removal: "none",
+    detector: "office-structure",
+  },
 ];
 
-export const BuiltinCategories = ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels"] as const;
+export const BuiltinCategories = ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels", "office-build"] as const;

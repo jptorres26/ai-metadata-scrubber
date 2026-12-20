@@ -171,7 +171,24 @@ test("restore copies the files in a folder by their backups too", async () => {
   await s.cleanFile(f);
   const r = await run(["restore", sub]);
   assert.match(r.stdout, /restored .*x\.png/);
-  assert.match(r.stdout, /no backup .*y\.png/);
+  // Looking through subfolders is the default; untouched files are then not listed one by one.
+  assert.doesNotMatch(r.stdout, /y\.png/);
+  await s.cleanFile(f);
+  const flat = await run(["restore", "--no-recursive", sub]);
+  assert.match(flat.stdout, /restored .*x\.png/);
+  assert.match(flat.stdout, /no backup .*y\.png/);
+});
+
+test("scan looks inside subfolders by default; --no-recursive stays at the top", async () => {
+  const top = join(dir, "depth");
+  await mkdir(join(top, "inner"), { recursive: true });
+  await put(join(top, "inner"), "deep.png", aiPng());
+  const deep = await run(["scan", top]);
+  assert.equal(deep.code, 1, deep.stdout);
+  assert.match(deep.stdout, /deep\.png/);
+  const flat = await run(["scan", "--no-recursive", top]);
+  assert.equal(flat.code, 0, flat.stdout);
+  assert.doesNotMatch(flat.stdout, /deep\.png/);
 });
 
 test("J: a ZIP-based document ExifTool can't open (no Archive::Zip) is unreadable, not clean", async () => {

@@ -19,13 +19,13 @@ Usage:
   aiscrub rules   [options]                   list the active detection rules
 
 Selection:
-  -r, --recursive            descend into directories
+  -r, --recursive            descend into subfolders (default; --no-recursive to stay at the top level)
       --include <glob>       only files matching (comma list or repeat), e.g. "*.png,*.jpg"
       --exclude <glob>       skip matching files/dirs (comma list or repeat); case-insensitive
 
 Detection:
   -c, --category <list>      only these categories (comma list or repeat):
-                             c2pa, iptc-source, gen-params, generator, ai-labels
+                             c2pa, iptc-source, gen-params, generator, ai-labels, office-build
       --min-confidence <l>   low | medium | high (default low)
       --disable-rule <id>    turn off a rule (repeatable)
       --config <file>        JSON config (default ./aiscrub.config.json if present)
@@ -68,6 +68,7 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     allowPositionals: true,
     options: {
       recursive: { type: "boolean", short: "r" },
+      "no-recursive": { type: "boolean" },
       include: { type: "string", multiple: true },
       exclude: { type: "string", multiple: true },
       category: { type: "string", short: "c", multiple: true },
@@ -160,7 +161,7 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
 
     const skipped: { path: string; reason: string }[] = [];
     const walkOptions = {
-      recursive: v.recursive,
+      recursive: !v["no-recursive"],
       include: split(v.include),
       exclude: split(v.exclude),
       onSkip: (path: string, reason: string) => skipped.push({ path, reason }),
@@ -187,11 +188,11 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
         results.push(r);
         if (r.status === "error") exit = 2;
         else if (r.status === "partial" || r.status === "skipped") exit = Math.max(exit, 1);
-        if (!v.json && (r.status !== "nothing-found" || !v.recursive)) process.stdout.write(formatClean(r) + "\n");
+        if (!v.json && (r.status !== "nothing-found" || v["no-recursive"])) process.stdout.write(formatClean(r) + "\n");
       }
     } else {
       for await (const r of mapOrdered(files, n, (f) => scrubber.restoreFile(f, v["delete-backup"]))) {
-        if (r.status === "no-backup" && v.recursive) continue; // silence for unmodified files in a tree
+        if (r.status === "no-backup" && !v["no-recursive"]) continue; // silence for unmodified files in a tree
         results.push(r);
         if (r.status === "error") exit = 2;
         if (!v.json) process.stdout.write(formatRestore(r) + "\n");
