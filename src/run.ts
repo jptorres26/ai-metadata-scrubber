@@ -25,7 +25,8 @@ Selection:
 
 Detection:
   -c, --category <list>      only these categories (comma list or repeat):
-                             c2pa, iptc-source, gen-params, generator, ai-labels, office-build
+                             c2pa, iptc-source, gen-params, generator, ai-labels,
+                             code-built, office-build
       --min-confidence <l>   low | medium | high (default low)
       --disable-rule <id>    turn off a rule (repeatable)
       --config <file>        JSON config (default ./aiscrub.config.json if present)

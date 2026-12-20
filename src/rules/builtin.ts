@@ -247,6 +247,45 @@ export const BuiltinRules: Rule[] = [
     removal: "list-item",
   },
   {
+    id: "code-library",
+    category: "code-built",
+    description:
+      "Made by a Python/JavaScript library that AI chat tools use to write charts, PDFs, images and Office files " +
+      "(Matplotlib, ReportLab, Plotly, python-docx, ...). Scientists and scripts use them too",
+    confidence: "low",
+    match: {
+      // Software fields only: several library names are also ordinary words ("pillow", "playwright").
+      tag: "^(Software|Producer|Creator|CreatorTool|Generator|Application|HistorySoftwareAgent)$",
+      value:
+        "\\b(?:matplotlib|reportlab|plotly|kaleido|bokeh|seaborn|altair|vega(?:-lite)?|ggplot2?|" +
+        "fpdf2?|pyfpdf|pypdf2?|pikepdf|pdfkit|jspdf|pdf-lib|pdfmake|weasyprint|xhtml2pdf|" +
+        "headlesschrome|puppeteer|playwright|pillow|python imaging library|imageio|opencv|scikit-image|" +
+        "python-docx|python-pptx|openpyxl|xlsxwriter|pptxgenjs)\\b",
+    },
+    removal: "tag",
+  },
+  {
+    id: "code-library-server",
+    category: "code-built",
+    description:
+      "Made by a server-side document or image generator (iText, TCPDF, mPDF, PDFsharp, ...), as used for invoices, " +
+      "statements and web exports. Rarely AI, but written by code rather than a person's app",
+    confidence: "low",
+    match: {
+      tag: "^(Software|Producer|Creator|CreatorTool|Generator|Application|HistorySoftwareAgent)$",
+      value: "\\b(?:itext|tcpdf|mpdf|dompdf|pdfsharp|prawn|questpdf|apache fop|wkhtmltopdf|phantomjs|libvips|sharp \\(libvips\\))\\b",
+    },
+    removal: "tag",
+  },
+  {
+    id: "code-library-comment",
+    category: "code-built",
+    description: "Comment left by an image or chart library (PHP GD, Matplotlib, ...)",
+    confidence: "low",
+    match: { tag: "^Comment$", value: "CREATOR: gd-jpeg|^(?:created|generated) (?:with|by) (?:matplotlib|reportlab|plotly|bokeh)\\b" },
+    removal: "tag",
+  },
+  {
     id: "office-built-by-program",
     category: "office-build",
     description:
@@ -260,4 +299,4 @@ export const BuiltinRules: Rule[] = [
   },
 ];
 
-export const BuiltinCategories = ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels", "office-build"] as const;
+export const BuiltinCategories = ["c2pa", "iptc-source", "gen-params", "generator", "ai-labels", "code-built", "office-build"] as const;

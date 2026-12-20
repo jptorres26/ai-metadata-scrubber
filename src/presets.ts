@@ -32,5 +32,6 @@ export const CategoryInfos: CategoryInfo[] = [
   { id: "gen-params", label: "Prompts and generator settings", hint: "Stable Diffusion, ComfyUI, NovelAI, Midjourney" },
   { id: "generator", label: "AI tool names", hint: "in Software and Creator fields, or named in captions" },
   { id: "ai-labels", label: "\"AI generated\" words", hint: "in captions, titles and keywords" },
+  { id: "code-built", label: "Made by code libraries", hint: "charts, PDFs and images written by Python/JavaScript code, as AI chat tools do; low confidence" },
   { id: "office-build", label: "Office files built by a program", hint: "Word, Excel, PowerPoint files written by code, as AI chat tools do; low confidence" },
 ];
