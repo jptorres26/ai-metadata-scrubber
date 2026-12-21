@@ -9,9 +9,15 @@
 </head>
 <body>
   <header class="top">
-    <div class="wrap">
-      <h1>aiscrub</h1>
-      <p class="tagline">Find and remove AI-generation metadata from your files.</p>
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <h1>aiscrub</h1>
+          <p class="tagline">Find and remove AI-generation metadata from your files.</p>
+        </div>
+      </div>
+      <ul id="health" class="health" aria-label="What aiscrub is running with"></ul>
     </div>
   </header>
 
@@ -30,6 +36,7 @@
       <ol class="steps">
         <li class="card">
           <h2><span class="num">1</span> Choose files or folders</h2>
+          <p class="lead muted">Paste or drag a path into the box, or pick one with Browse. Add as many as you like.</p>
           <div class="row">
             <input id="path-input" type="text" spellcheck="false" autocomplete="off"
                    placeholder="Paste a path, or use Browse" aria-label="File or folder path">
@@ -43,32 +50,33 @@
         <li class="card">
           <h2><span class="num">2</span> Options</h2>
           <div class="grid">
-            <label class="check"><input id="opt-recursive" type="checkbox" checked> Also look inside subfolders</label>
-            <label>Which files
+            <label class="field">Which files
               <select id="opt-types"></select>
             </label>
+            <label class="check boxed"><input id="opt-recursive" type="checkbox" checked> <span>Also look inside subfolders</span></label>
           </div>
           <fieldset>
             <legend>What should count as AI metadata?</legend>
-            <label class="radio"><input type="radio" name="scope" value="all" checked> Everything it knows about <span class="muted">(recommended)</span></label>
-            <label class="radio"><input type="radio" name="scope" value="high"> Only definite AI markers <span class="muted">(Content Credentials, "made by AI" labels, prompts)</span></label>
+            <label class="radio"><input type="radio" name="scope" value="all" checked> <span>Everything it knows about <span class="muted">(recommended)</span></span></label>
+            <label class="radio"><input type="radio" name="scope" value="high"> <span>Only definite AI markers <span class="muted">(Content Credentials, "made by AI" labels, prompts)</span></span></label>
             <label class="radio"><input type="radio" name="scope" value="pick"> Let me pick</label>
             <div id="cat-list" class="cats" hidden></div>
           </fieldset>
-          <label class="check"><input id="opt-backup" type="checkbox" checked> <span>Keep a backup of each original <span class="muted">(recommended, lets you undo)</span></span></label>
+          <div class="toggles">
+            <label class="check boxed"><input id="opt-backup" type="checkbox" checked> <span><strong>Keep a backup of each original</strong><span class="muted small block">Recommended: lets you undo.</span></span></label>
+            <label class="check boxed"><input id="opt-report" type="checkbox" checked> <span><strong>Make a report I can save</strong><span class="muted small block">What was found and done, with each file's SHA-256 before and after.</span></span></label>
+          </div>
           <p id="backup-warning" class="notice warn" hidden>Without backups, changes can't be undone.</p>
-          <label class="check"><input id="opt-report" type="checkbox" checked> <span>Make a report I can save <span class="muted">(what was found and done, with a SHA-256 fingerprint of each file before and after)</span></span></label>
         </li>
 
         <li class="card">
           <h2><span class="num">3</span> What would you like to do?</h2>
-          <div class="actions">
-            <button id="act-scan" type="button" class="primary">Check for AI metadata</button>
-            <button id="act-clean" type="button">Remove AI metadata…</button>
-            <button id="act-strip" type="button">Remove ALL metadata…</button>
-            <button id="act-restore" type="button" class="secondary">Undo: put originals back…</button>
+          <div class="action-grid">
+            <button id="act-scan" type="button" class="action primary"><span class="act-title">Check for AI metadata</span><span class="act-desc">Looks only. Never changes a file.</span></button>
+            <button id="act-clean" type="button" class="action"><span class="act-title">Remove AI metadata…</span><span class="act-desc">Removes only what's AI-related. Shows a preview first.</span></button>
+            <button id="act-strip" type="button" class="action caution"><span class="act-title">Remove ALL metadata…</span><span class="act-desc">Keeps only rotation and colour profile. Preview first.</span></button>
+            <button id="act-restore" type="button" class="action quiet"><span class="act-title">Undo: put originals back…</span><span class="act-desc">From the backups aiscrub made.</span></button>
           </div>
-          <p class="muted small">"Check" never changes anything. Removing shows you a preview first, and nothing changes until you confirm.</p>
         </li>
       </ol>
 
@@ -77,7 +85,14 @@
           <h2 id="results-title">Results</h2>
           <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
         </div>
+        <div id="progress" class="progress" hidden><span></span></div>
         <p id="summary" class="summary"></p>
+        <ul id="stats" class="stats" hidden></ul>
+        <div id="filters" class="filters" role="group" aria-label="Show" hidden>
+          <button type="button" data-filter="all" aria-pressed="true">All files</button>
+          <button type="button" data-filter="attention" aria-pressed="false">Needs attention</button>
+          <button type="button" data-filter="ok" aria-pressed="false">Clean</button>
+        </div>
         <p id="report-links" class="report-links" hidden></p>
         <div id="confirm-bar" class="confirm" hidden>
           <p id="confirm-text"></p>
@@ -102,6 +117,7 @@
           <label class="radio"><input type="radio" name="copymode" value="all"> All metadata <span class="muted">(keeps rotation and colour profile)</span></label>
         </fieldset>
         <label id="drop" class="drop" for="file-input">
+          <span class="drop-icon" aria-hidden="true"></span>
           <span class="drop-big">Drop files here</span>
           <span class="muted">or click to choose files</span>
           <input id="file-input" type="file" multiple>

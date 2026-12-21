@@ -227,6 +227,22 @@ function setupOptions() {
     info.c2paReader ? "Content Credentials reader on" : "Content Credentials reader not installed (C2PA is still found and removed)",
   ];
   $("footnote").textContent = `${info.watermarkNote} Uses ExifTool ${info.exiftool}; ${extras.join("; ")}.${info.app ? " Running as the standalone app." : ""}`;
+  renderHealth();
+}
+
+/** Small status chips in the header: what aiscrub is running with. */
+function renderHealth() {
+  const ff = info.ffmpeg;
+  const chips = [
+    ["", `ExifTool ${info.exiftool}`, "Reads and writes metadata"],
+    ff
+      ? [ff.source === "bundled" ? "warn" : "", `ffmpeg ${(ff.version || "").replace(/-.*/, "")}`.trim(),
+        ff.source === "bundled" ? "Using the bundled copy: install ffmpeg for the newest version" : ff.source === "config" ? "Set in your config" : "Installed on this computer"]
+      : ["bad", "No ffmpeg", "Some audio/video formats can only be checked. Run: aiscrub doctor"],
+    info.c2paReader ? ["", "Content Credentials", "Reader on"] : ["warn", "Content Credentials", "Reader not installed; C2PA is still found and removed"],
+  ];
+  if (info.app) chips.push(["", "Standalone app", "Node.js built in"]);
+  $("health").replaceChildren(...chips.map(([cls, text, title]) => el("li", { className: cls, title }, text)));
 }
 
 function scope() {
@@ -264,6 +280,7 @@ const ActionTitles = {
 function setBusy(on) {
   for (const id of ["act-scan", "act-clean", "act-strip", "act-restore", "confirm-yes"]) $(id).disabled = on;
   $("cancel").hidden = !on;
+  $("progress").hidden = !on;
 }
 
 /** POST /api/run and call onFile for each streamed result. Resolves with the "done" message. */
@@ -320,6 +337,9 @@ function startResults(title) {
   $("confirm-bar").hidden = true;
   $("result-list").replaceChildren();
   $("skip-list").replaceChildren();
+  $("stats").hidden = true;
+  $("filters").hidden = true;
+  setFilter("all");
   $("results").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -361,6 +381,7 @@ async function doScan() {
     }, onSkip);
     $("summary").textContent = summarize("scan", done, n);
     showReportLinks(done);
+    showStats("scan", done);
   } catch (err) {
     if (!(err instanceof NotSignedIn)) showError(err.message);
   }
@@ -393,6 +414,7 @@ async function doChange(action) {
       $("summary").textContent = "Cancelled. Nothing was changed.";
       return;
     }
+    showStats(action, done);
     if (planned === 0) {
       $("summary").textContent = `${summarize(action, done, n)} Nothing needs changing.`;
       return;
@@ -432,6 +454,7 @@ async function runReal(action, req) {
     }, onSkip);
     $("summary").textContent = summarize(action, done, n);
     showReportLinks(done);
+    showStats(action, done);
   } catch (err) {
     if (!(err instanceof NotSignedIn)) showError(err.message);
   }
@@ -443,7 +466,7 @@ function showReportLinks(done) {
   const box = $("report-links");
   const link = (format, label) =>
     el("a", { href: `/api/report?id=${encodeURIComponent(done.reportId)}&format=${format}`, download: "" }, label);
-  box.replaceChildren("Save the report: ", link("html", "web page (.html)"), " · ", link("csv", "spreadsheet (.csv)"), " · ", link("json", "data (.json)"));
+  box.replaceChildren(el("span", null, "Save the report:"), link("html", "web page (.html)"), link("csv", "spreadsheet (.csv)"), link("json", "data (.json)"));
   box.hidden = false;
 }
 
@@ -477,6 +500,32 @@ function summarize(action, done, n) {
   return done.cancelled ? `Cancelled. ${sentence}` : sentence;
 }
 
+/** Count tiles under the summary; "tone" colours the number. */
+const StatTiles = {
+  scan: [["found", "With AI metadata", "bad"], ["none", "Without", "ok"], ["incomplete", "Not fully checked", "warn"], ["unreadable", "Couldn't read", "warn"]],
+  restore: [["restored", "Originals put back", "ok"], ["no-backup", "Had no backup", "warn"], ["error", "Errors", "bad"]],
+  change: [["planned", "Will be changed", ""], ["cleaned", "Cleaned", "ok"], ["partial", "Partly cleaned", "warn"], ["nothing-found", "Nothing to remove", "ok"], ["skipped", "Skipped", "warn"], ["error", "Errors", "bad"]],
+};
+
+function showStats(action, done) {
+  const c = done.counts || {};
+  const tiles = (StatTiles[action] || StatTiles.change).filter(([k]) => c[k]);
+  $("stats").replaceChildren(...tiles.map(([k, label, tone]) => el("li", { className: tone }, el("span", { className: "n" }, String(c[k])), el("span", { className: "l" }, label))));
+  $("stats").hidden = tiles.length === 0;
+  const items = $("result-list").children.length;
+  const kinds = new Set([...$("result-list").children].map((li) => li.dataset.tone));
+  $("filters").hidden = items < 4 || kinds.size < 2;
+}
+
+function setFilter(which) {
+  for (const b of $("filters").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.filter === which));
+  for (const li of $("result-list").children) {
+    const tone = li.dataset.tone || "";
+    const show = which === "all" || (which === "ok" ? tone === "ok" : tone !== "ok");
+    li.classList.toggle("filtered", !show);
+  }
+}
+
 // ---------- rendering results ----------
 
 const Badges = {
@@ -505,15 +554,16 @@ function fileLine(file, badgeKey, extra) {
   return el(
     "div",
     { className: "file-line" },
-    el("span", { className: "file-name" }, el("strong", null, name), dir ? el("span", { className: "muted small" }, `  ${dir}`) : null),
+    el("span", { className: "file-name" }, el("strong", null, name), dir ? el("span", { className: "dir" }, dir) : null),
     el("span", { className: `badge ${cls}` }, extra ? `${label} (${extra})` : label),
   );
 }
 
 function findingsTable(findings) {
-  return el(
+  return el("div", { className: "table-wrap" }, el(
     "table",
     { className: "findings" },
+    el("thead", null, el("tr", null, el("th", null, "Where"), el("th", null, "Confidence"), el("th", null, "Why it counts"), el("th", null, "Value"))),
     el(
       "tbody",
       null,
@@ -522,13 +572,13 @@ function findingsTable(findings) {
           "tr",
           null,
           el("td", null, el("code", null, f.tagCount > 1 ? `${f.key} (+${f.tagCount - 1} more)` : f.key)),
-          el("td", { className: `conf-${f.confidence}` }, f.confidence),
+          el("td", null, el("span", { className: `conf conf-${f.confidence}` }, f.confidence)),
           el("td", null, f.description),
           el("td", { className: "value" }, f.preview || ""),
         ),
       ),
     ),
-  );
+  ));
 }
 
 function renderResult(r) {
@@ -557,6 +607,8 @@ function renderResult(r) {
   }
   for (const n of r.notes || []) li.append(el("p", { className: "note" }, n));
   if (r.error) li.append(el("p", { className: "err" }, r.error));
+  const badge = li.querySelector(".badge");
+  li.dataset.tone = badge && badge.classList.contains("ok") ? "ok" : "attention";
   return li;
 }
 
@@ -640,6 +692,10 @@ async function main() {
   $("act-strip").addEventListener("click", () => doChange("strip"));
   $("act-restore").addEventListener("click", () => doChange("restore"));
   $("cancel").addEventListener("click", () => job && job.controller.abort());
+  $("filters").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-filter]");
+    if (b) setFilter(b.dataset.filter);
+  });
   try {
     info = await apiJson("/api/info");
     setupOptions();
