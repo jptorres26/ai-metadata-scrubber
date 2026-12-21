@@ -124,7 +124,7 @@ export async function cleanRiff(file: string, req: CleanRequest): Promise<CleanO
         }
         const data = await readAt(fh, c.offset + 8, Math.min(c.size, 602));
         for (const [name, off, len] of BextFields) {
-          const v = normValue(data.toString("latin1", off, off + len).replace(/\0.*$/s, ""));
+          const v = normValue(beforeNul(data.toString("latin1", off, off + len)));
           if (v && targets.has(v)) {
             await fh.write(Buffer.alloc(len), 0, len, c.offset + 8 + off);
             actions.push(`blanked bext ${name}`);
@@ -146,3 +146,9 @@ export const riffHandler: FormatHandler = {
   handles: (ext) => ["wav", "avi", "bwf"].includes(ext),
   clean: cleanRiff,
 };
+
+/** Text up to the first NUL (C string). */
+function beforeNul(s: string): string {
+  const i = s.indexOf("\0");
+  return i < 0 ? s : s.slice(0, i);
+}

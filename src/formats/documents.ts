@@ -4,6 +4,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { OfficeExtensions } from "../office.js";
+import { firstSpan, matchRanges, removeRanges, spans } from "./spans.js";
 import { assertWellFormed, attributes, editSection, emptyElements, emptyRoot, leaves, localName, removeBlocks, removeByValue } from "./xml.js";
 import { hasC2pa, normValue, targetValues, type CleanOutcome, type CleanRequest, type FormatHandler } from "./types.js";
 import { buildZip, entryData, findEntry, parseZip, removeEntry, setEntryData, type ZipArchive } from "./zip.js";
@@ -73,9 +74,9 @@ export async function readDocumentExtra(file: string, ext: string, opts: Documen
     }
     const custom = text(zip, "docProps/custom.xml");
     if (custom) {
-      for (const m of custom.matchAll(/<property(\s[^<>]*)>([\s\S]*?)<\/property>/g)) {
-        const name = attributes(m[1]!)["name"] ?? "Property";
-        put(out, "OOXML", "Custom", name, leaves(m[2]!).map((l) => l.text).join(" "));
+      for (const sp of spans(custom, /<property(\s[^<>]*)>/g, () => /<\/property>/)) {
+        const name = attributes(sp.open[1]!)["name"] ?? "Property";
+        put(out, "OOXML", "Custom", name, leaves(custom.slice(sp.innerStart, sp.innerEnd)).map((l) => l.text).join(" "));
       }
     }
   }
@@ -91,7 +92,7 @@ export async function readDocumentExtra(file: string, ext: string, opts: Documen
   if (kind === "epub") {
     const opfPath = epubOpfPath(zip);
     const opf = opfPath ? text(zip, opfPath) : undefined;
-    const metadata = opf ? /<(?:opf:)?metadata\b[\s\S]*?<\/(?:opf:)?metadata>/.exec(opf)?.[0] : undefined;
+    const metadata = opf ? opfMetadata(opf) : undefined;
     if (metadata) {
       for (const e of emptyElements(metadata)) {
         if (localName(e.name) === "meta" && e.attrs["name"] && e.attrs["content"]) put(out, "EPUB", "Meta", e.attrs["name"], e.attrs["content"]);
@@ -159,7 +160,7 @@ export async function cleanDocument(file: string, ext: string, req: CleanRequest
           return b.xml;
         });
         if (!req.stripAll) {
-          const kept = leaves(/<(?:opf:)?metadata\b[\s\S]*?<\/(?:opf:)?metadata>/.exec(out)?.[0] ?? "").filter((l) => required(l) && targets.has(normValue(l.text)));
+          const kept = leaves(opfMetadata(out) ?? "").filter((l) => required(l) && targets.has(normValue(l.text)));
           for (const l of kept) notes.push(`EPUB: kept ${localName(l.name)} "${l.text}" because every EPUB must have one. Change it in an EPUB editor (for example Calibre or Sigil).`);
         }
         return { xml: out, removed };
@@ -187,7 +188,14 @@ export async function cleanDocument(file: string, ext: string, req: CleanRequest
 }
 
 function removeBlocksEmpty(xml: string, tag: string, test: (attrs: Record<string, string>) => boolean): string {
-  return xml.replace(new RegExp(`[ \\t]*<${tag}(\\s[^<>]*?)/>(?:\\r?\\n)?`, "g"), (whole, a: string) => (test(attributes(a)) ? "" : whole));
+  const hits = [...matchRanges(xml, new RegExp(`<${tag}(\\s[^<>]*?)/>`, "g"))].filter(({ m }) => test(attributes(m[1]!)));
+  return removeRanges(xml, hits, () => true).text;
+}
+
+/** The <metadata> block of an EPUB package document. */
+function opfMetadata(opf: string): string | undefined {
+  const sp = firstSpan(opf, /<(?:opf:)?metadata\b/g, () => /<\/(?:opf:)?metadata>/);
+  return sp && opf.slice(sp.start, sp.end);
 }
 
 export const documentHandler: FormatHandler = {

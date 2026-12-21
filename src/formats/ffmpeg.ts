@@ -121,12 +121,14 @@ export async function ffmpegStrip(file: string, ffmpeg: string): Promise<CleanOu
     await run(
       ffmpeg,
       [
-        "-nostdin", "-v", "error", "-y", "-i", file,
+        // "file:" makes ffmpeg read both names as plain files: without it, a name like
+        // "concat:x.ogg" or "http:..." would be taken as one of ffmpeg's protocols.
+        "-nostdin", "-v", "error", "-y", "-i", `file:${file}`,
         "-map", "0", "-c", "copy",
         "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
         "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
         ...(/^\.(aiff?|aifc)$/i.test(ext) ? ["-write_id3v2", "0"] : []),
-        tmp,
+        `file:${tmp}`,
       ],
       { timeout: 30 * 60_000, maxBuffer: 4 * 1024 * 1024 },
     );

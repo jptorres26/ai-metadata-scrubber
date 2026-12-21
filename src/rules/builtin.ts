@@ -330,7 +330,8 @@ export const BuiltinRules: Rule[] = [
     confidence: "high",
     match: {
       tag: ".*",
-      value: '(?=[\\s\\S]*"Label"\\s*:)(?=[\\s\\S]*"(?:ContentProducer|ProduceID|ContentPropagator|PropagateID|ReservedCode1)"\\s*:)',
+      // Anchored: unanchored lookaheads are retried at every position (minutes on a long value).
+      value: '^(?=[\\s\\S]*"Label"\\s*:)(?=[\\s\\S]*"(?:ContentProducer|ProduceID|ContentPropagator|PropagateID|ReservedCode1)"\\s*:)',
     },
     removal: "tag",
   },

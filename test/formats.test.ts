@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { csvCell, toCsv, toHtml } from "../dist/evidence.js";
-import { findFfmpeg } from "../dist/formats/ffmpeg.js";
+import { ffmpegStrip, findFfmpeg } from "../dist/formats/ffmpeg.js";
 import { finalTrailerRefs } from "../dist/formats/pdf.js";
+import { editSection, emptyRoot, removeBlocks } from "../dist/formats/xml.js";
 import { buildZip, entryData, findEntry, parseZip, ZipError } from "../dist/formats/zip.js";
 import { BuiltinRules, compileRule, matchTags, Scrubber, toTagValues } from "../dist/index.js";
 import { makePng, makeZip, put, sha256, tempDir } from "./helpers.js";
@@ -269,6 +270,27 @@ for (const [ext, args] of media) {
   });
 }
 
+test("ffmpeg: a file name that looks like an ffmpeg protocol is read as a plain file", { skip: process.platform === "win32" ? "':' is not allowed in Windows file names" : noFfmpeg() }, async () => {
+  const sub = join(dir, "proto");
+  await mkdir(sub);
+  // "concat:other.ogg" would make ffmpeg read other.ogg instead of this file.
+  await run(ffmpeg!, ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=0.3", "-metadata", "comment=Made with Suno", join(sub, "concat:other.ogg")]);
+  await run(ffmpeg!, ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=880:d=0.3", join(sub, "other.ogg")]);
+  const md5 = async (f: string) => (await run(ffmpeg!, ["-v", "error", "-i", `file:${f}`, "-map", "0", "-f", "md5", "-"])).stdout.trim();
+  const before = await md5(join(sub, "concat:other.ogg"));
+  const otherBefore = await sha256(join(sub, "other.ogg"));
+  const cwd = process.cwd();
+  process.chdir(sub);
+  try {
+    await ffmpegStrip("concat:other.ogg", ffmpeg!);
+  } finally {
+    process.chdir(cwd);
+  }
+  assert.equal(await md5(join(sub, "concat:other.ogg")), before, "the file now holds other.ogg's audio");
+  assert.equal(await sha256(join(sub, "other.ogg")), otherBefore);
+  assert.doesNotMatch(await readFile(join(sub, "concat:other.ogg"), "latin1"), /Suno/);
+});
+
 // ---------- evidence report ----------
 
 test("report: spreadsheet formulas in metadata stay text, and HTML is escaped", () => {
@@ -340,4 +362,69 @@ test("fragmented mp4: ExifTool can't write it, so ffmpeg rewrites it with the st
   assert.equal(r.status, "cleaned", JSON.stringify({ ...r, before: undefined }));
   assert.ok(r.notes.some((n) => /fragments/.test(n)));
   assert.equal(await md5(), before);
+});
+
+// ---------- XML helpers (crafted input must not stall them) ----------
+
+test("xml: removeBlocks, editSection and emptyRoot keep their results", () => {
+  const custom = '<Properties>\n  <property name="AI"><vt:lpwstr>Copilot</vt:lpwstr></property>\n  <property name="Keep"><vt:lpwstr>x</vt:lpwstr></property>\n</Properties>';
+  const r = removeBlocks(custom, "property", (_inner, a) => a["name"] === "AI");
+  assert.equal(r.removed, 1);
+  assert.equal(r.xml, '<Properties>\n  <property name="Keep"><vt:lpwstr>x</vt:lpwstr></property>\n</Properties>');
+  // A self-closing tag is not a block, and is never paired with a later end tag.
+  const selfClosing = '<r><property name="AI"/><keep>1</keep><property name="AI"><v>2</v></property></r>';
+  assert.equal(removeBlocks(selfClosing, "property", () => true).xml, '<r><property name="AI"/><keep>1</keep></r>');
+
+  assert.equal(editSection('<p><opf:metadata id="m"><a>1</a></opf:metadata></p>', "(?:opf:)?metadata", () => ""), '<p><opf:metadata id="m"></opf:metadata></p>');
+  assert.equal(editSection("<p><metadata/></p>", "(?:opf:)?metadata", () => "x"), "<p><metadata/></p>");
+
+  assert.equal(emptyRoot('<?xml version="1.0"?>\n<!-- <x> --><r a="1"><b>2</b><c/></r>\n'), '<?xml version="1.0"?>\n<!-- <x> --><r a="1"></r>\n');
+  assert.equal(emptyRoot("<?xml?><r/>"), "<?xml?><r/>");
+  assert.equal(emptyRoot("<r><a>1</a>"), "<r><a>1</a>"); // no end tag: left alone
+});
+
+test("xml: crafted metadata parts are handled in linear time", () => {
+  const n = 80_000;
+  const cases: [string, () => unknown][] = [
+    ["removeBlocks, self-closing tags", () => removeBlocks("<r>" + '<property a="1"/>'.repeat(n) + "</r>", "property", () => true)],
+    ["removeBlocks, start tags only", () => removeBlocks("<rdf:li>".repeat(n), "rdf:li", () => true)],
+    ["editSection, self-closing tags", () => editSection("<r>" + '<office:meta x="1"/>'.repeat(n) + "</r>", "office:meta", () => "")],
+    ["editSection, start tags only", () => editSection("<metadata>".repeat(n), "metadata", () => "")],
+    ["emptyRoot, unclosed start tags", () => emptyRoot("<a x>".repeat(n))],
+  ];
+  for (const [name, fn] of cases) {
+    const t = performance.now();
+    fn();
+    // These took 10-26 s each before; linear code takes a few ms.
+    assert.ok(performance.now() - t < 1000, `${name} took ${Math.round(performance.now() - t)} ms`);
+  }
+});
+
+test("crafted files full of unclosed tags are scanned and cleaned in linear time", async (t) => {
+  // SVG and HTML are read by our own code (ExifTool is quick on them): 3 MB of junk each, which took
+  // one to several minutes before. Office files are dominated by ExifTool's own XML reading (several
+  // seconds per MB, linear), so they get 300 KB; the parts our code reads are covered by the xml tests.
+  const junk = (unit: string, size: number) => unit.repeat(Math.ceil(size / unit.length));
+  const mb = 1_000_000;
+  const files: [name: string, data: Buffer][] = [
+    ["junk-comments.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><!-- Generator: Midjourney -->' + junk("<!-- ", 3 * mb) + "</svg>")],
+    ["junk-metadata.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><!-- Generator: Midjourney -->' + junk("<metadata>", 3 * mb) + "</svg>")],
+    ["junk-manifest.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><metadata>' + junk('<manifest xmlns="http://c2pa.org/manifest">', 3 * mb) + "</metadata></svg>")],
+    ["junk-script.html", Buffer.from('<html><head><meta name="generator" content="Midjourney"></head>' + junk("<script ", 3 * mb) + "</html>")],
+    ["junk-spaces.html", Buffer.from('<html><head><meta name="generator" content="Midjourney">' + junk(" ", 3 * mb) + "</head></html>")],
+    ["junk-comment.png", makePng({ Comment: junk(" ", mb) + "x", Software: "Midjourney" })],
+    ["junk-custom.docx", makeZip([["[Content_Types].xml", CT], ["_rels/.rels", Rels], ["word/document.xml", Body], ["docProps/core.xml", Core], ["docProps/app.xml", App],
+      ["docProps/custom.xml", Custom.replace("</Properties>", junk("<property a='1'/>", 0.3 * mb) + "</Properties>")]], false)],
+    ["junk-core.docx", makeZip([["[Content_Types].xml", CT], ["_rels/.rels", Rels], ["word/document.xml", Body], ["docProps/core.xml", Core + junk("<cp:coreProperties>", 0.3 * mb)], ["docProps/app.xml", App]], false)],
+  ];
+  for (const [name, data] of files) {
+    const file = await put(dir, name, data);
+    const start = performance.now();
+    await scrubber.scanFile(file);
+    await scrubber.cleanFile(file, { backup: false });
+    await scrubber.cleanFile(file, { backup: false, stripAll: true });
+    const ms = performance.now() - start;
+    t.diagnostic(`${name}: ${Math.round(ms)} ms`);
+    assert.ok(ms < 60_000, `${name}: ${Math.round(ms)} ms`);
+  }
 });

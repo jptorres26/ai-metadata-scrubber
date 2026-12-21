@@ -6,27 +6,34 @@
  */
 import { readFile } from "node:fs/promises";
 import { assertWellFormed, attributes, decodeXml } from "./xml.js";
+import { matchRanges, removeRanges, replaceSpans, spans } from "./spans.js";
 import { removeXmpByValue } from "./xmp.js";
 import { writeAtomic } from "./io.js";
 import { hasC2pa, normValue, targetValues, type CleanOutcome, type CleanRequest, type ExtraContext, type FormatHandler } from "./types.js";
 
 const MaxMarkup = 64 * 1024 * 1024;
-const CommentRE = /<!--([\s\S]*?)-->/g;
-const MetaTagRE = /[ \t]*<meta\b([^<>]*?)\/?>(?:\r?\n)?/gi;
-const MetadataRE = /<metadata\b[^<>]*>[\s\S]*?<\/metadata\s*>/gi;
-/** Script and style bodies are left alone: "<!--" inside them is code, not a comment. */
-const RawTextRE = /<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
+// Patterns with a lazy "[\s\S]*?" between two markers are found with spans() instead: as one
+// regex they take minutes on a crafted file (see spans.ts).
+const commentSpans = (text: string) => spans(text, /<!--/g, () => /-->/);
+const MetaTagRE = /<meta\b([^<>]*?)\/?>/gi;
+const MetadataStart = /<metadata\b[^<>]*>/gi;
+const MetadataEnd = () => /<\/metadata\s*>/i;
+/** C2PA manifest start tag (any prefix); the namespace is checked on the attributes. */
+const ManifestStart = /<([A-Za-z_][\w.-]*:)?manifest\b([^<>]*)>/g;
+const ManifestEnd = () => /<\/(?:[A-Za-z_][\w.-]*:)?manifest\s*>/;
+const C2paNamespace = /xmlns(?::[\w.-]+)?="http:\/\/c2pa\.org\/manifest"/;
 
 const isSvg = (ext: string) => ext === "svg";
 const isHtml = (ext: string) => ["html", "htm", "xhtml", "shtml"].includes(ext);
 
 /** Calls `fn` on the parts of `text` outside <script>/<style> and joins the results. */
 function outsideRawText(text: string, fn: (part: string) => string): string {
+  // Script and style bodies are left alone: "<!--" inside them is code, not a comment.
   let out = "";
   let last = 0;
-  for (const m of text.matchAll(RawTextRE)) {
-    out += fn(text.slice(last, m.index)) + m[0];
-    last = m.index! + m[0].length;
+  for (const sp of spans(text, /<(script|style)\b/gi, (m) => new RegExp(`</${m[1]!.toLowerCase()}\\s*>`, "i"))) {
+    out += fn(text.slice(last, sp.start)) + text.slice(sp.start, sp.end);
+    last = sp.end;
   }
   return out + fn(text.slice(last));
 }
@@ -51,8 +58,8 @@ export async function readMarkupExtra(file: string, ctx: ExtraContext): Promise<
   const out: Record<string, unknown> = {};
   let n = 0;
   outsideRawText(text, (part) => {
-    for (const m of part.matchAll(CommentRE)) {
-      const body = m[1]!;
+    for (const sp of commentSpans(part)) {
+      const body = part.slice(sp.innerStart, sp.innerEnd);
       if (/^\s*\[if\b|<!\[endif\]\s*$/i.test(body) || !body.trim()) continue; // IE conditional comments
       const [name, value] = commentTag(body);
       out[`${group}:Comment${++n}:${name}`] = value.slice(0, 2000);
@@ -81,40 +88,51 @@ export async function cleanMarkup(file: string, req: CleanRequest): Promise<Clea
   const hit = (s: string) => targets.has(normValue(decodeXml(s)));
 
   let text = outsideRawText(before, (part) =>
-    part.replace(/[ \t]*<!--([\s\S]*?)-->(?:\r?\n)?/g, (whole, body: string) => {
-      if (/^\s*\[if\b|<!\[endif\]\s*$/i.test(body)) return whole;
+    removeRanges(part, commentSpans(part), (whole) => {
+      const body = whole.slice(4, -3);
+      if (/^\s*\[if\b|<!\[endif\]\s*$/i.test(body)) return false;
       const [, value] = commentTag(body);
-      if (!req.stripAll && !hit(value) && !hit(body)) return whole;
+      if (!req.stripAll && !hit(value) && !hit(body)) return false;
       actions.push("removed a comment");
-      return "";
-    }),
+      return true;
+    }).text,
   );
 
   if (isHtml(req.ext)) {
-    text = text.replace(MetaTagRE, (whole, attrText: string) => {
-      const a = attributes(attrText);
+    const hits = [...matchRanges(text, MetaTagRE)].filter(({ m }) => {
+      const a = attributes(m[1]!);
       const name = (a["name"] ?? a["property"] ?? "").toLowerCase();
       const content = a["content"];
-      if (content === undefined) return whole;
+      if (content === undefined) return false;
       const strip = req.stripAll && /^(generator|author|creator|publisher|application-name|ai[-_ ]?\w*|genai\w*)$/.test(name);
-      if (!strip && !hit(content)) return whole;
+      if (!strip && !hit(content)) return false;
       actions.push(`removed <meta ${name ? `name="${name}"` : ""}>`);
-      return "";
+      return true;
     });
+    text = removeRanges(text, hits, () => true).text;
   }
 
   if (isSvg(req.ext)) {
-    text = text.replace(MetadataRE, (block) => {
+    text = replaceSpans(text, MetadataStart, MetadataEnd, (block) => {
       if (req.stripAll) {
         actions.push("removed <metadata>");
         return "";
       }
       let b = block;
       if (c2pa) {
-        b = b.replace(/<([A-Za-z_][\w.-]*:)?manifest\b[^<>]*xmlns(?::[\w.-]+)?="http:\/\/c2pa\.org\/manifest"[^<>]*>[\s\S]*?<\/\1?manifest\s*>/g, () => {
-          actions.push("removed the C2PA manifest");
-          return "";
-        });
+        b = replaceSpans(
+          b,
+          ManifestStart,
+          ManifestEnd,
+          (whole, sp) => {
+            // The end tag must carry the start tag's prefix (or none).
+            const end = b.slice(sp.innerEnd, sp.end);
+            if (!end.startsWith(`</${sp.open[1] ?? ""}manifest`)) return whole;
+            actions.push("removed the C2PA manifest");
+            return "";
+          },
+          (m) => C2paNamespace.test(m[2]!),
+        );
       }
       const r = removeXmpByValue(b, targets);
       actions.push(...r.removed.map((x) => `removed metadata ${x}`));
@@ -123,12 +141,24 @@ export async function cleanMarkup(file: string, req: CleanRequest): Promise<Clea
       if (b !== block && /^<metadata\b[^<>]*>\s*(?:<rdf:RDF\b[^<>]*>\s*(?:<rdf:Description\b[^<>]*>\s*<\/rdf:Description>\s*)*<\/rdf:RDF>\s*)?<\/metadata\s*>$/.test(b)) return "";
       return b;
     });
-    if (text !== before) assertWellFormed(text.replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?>/i, ""), "the SVG");
+    if (text !== before) assertWellFormed(withoutDoctype(text), "the SVG");
   }
 
   if (text === before) return { actions: [], notes: [] };
   await writeAtomic(file, text);
   return { actions, notes: [] };
+}
+
+/** The text without its <!DOCTYPE ...> (with or without an internal [ ... ] subset). */
+function withoutDoctype(text: string): string {
+  const m = /<!DOCTYPE/i.exec(text);
+  if (!m) return text;
+  let i = m.index + m[0].length;
+  while (i < text.length && text[i] !== ">" && text[i] !== "[") i++;
+  if (text[i] === ">") return text.slice(0, m.index) + text.slice(i + 1);
+  if (text[i] !== "[") return text;
+  const end = text.indexOf("]>", i);
+  return end < 0 ? text : text.slice(0, m.index) + text.slice(end + 2);
 }
 
 export const markupHandler: FormatHandler = {

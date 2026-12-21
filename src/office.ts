@@ -124,7 +124,7 @@ export async function readOfficeStructure(file: string): Promise<OfficeStructure
     const core = (await readPart("docProps/core.xml")) ?? "";
     const app = (await readPart("docProps/app.xml")) ?? "";
     const field = (xml: string, tag: string) => {
-      const m = new RegExp(`<(?:[\\w-]+:)?${tag}(?:\\s[^>]*)?>([^<]*)</(?:[\\w-]+:)?${tag}>`, "i").exec(xml);
+      const m = new RegExp(`<(?:[\\w-]+:)?${tag}(?:\\s[^<>]*)?>([^<]*)</(?:[\\w-]+:)?${tag}>`, "i").exec(xml);
       return m ? decodeXml(m[1]!).trim() : undefined;
     };
     const properties: Record<string, string> = {};
@@ -142,7 +142,7 @@ export async function readOfficeStructure(file: string): Promise<OfficeStructure
       if (v) properties[label] = v;
     }
     // Any element inside <cp:coreProperties> with content or attributes counts as a field.
-    const coreBody = /<(?:\w+:)?coreProperties[^>]*>([\s\S]*)<\/(?:\w+:)?coreProperties>/i.exec(core)?.[1] ?? "";
+    const coreBody = corePropertiesBody(core);
     return { entries, application: properties["Application"], properties, coreHasFields: /<[\w:-]+[\s>]/.test(coreBody) };
   } finally {
     await fh.close();
@@ -190,4 +190,17 @@ export function judgeOfficeStructure(s: OfficeStructure): OfficeVerdict {
   if (realApp && !(claimsMicrosoft && traits.length >= 2)) return { builtByProgram: strong, reasons };
   if (traits.length >= 2) reasons.push(...traits);
   return { builtByProgram: strong || traits.length >= 2, reasons };
+}
+
+/**
+ * What is inside <cp:coreProperties> ... </cp:coreProperties>: from the first start tag to the
+ * last end tag, in one pass (a single regex for this takes minutes on a crafted core.xml).
+ */
+function corePropertiesBody(core: string): string {
+  const open = /<(?:\w+:)?coreProperties[^<>]*>/i.exec(core);
+  if (!open) return "";
+  const from = open.index + open[0].length;
+  let to = -1;
+  for (const m of core.slice(from).matchAll(/<\/(?:\w+:)?coreProperties>/gi)) to = from + m.index!;
+  return to < 0 ? "" : core.slice(from, to);
 }

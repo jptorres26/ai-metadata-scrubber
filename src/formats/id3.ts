@@ -170,7 +170,7 @@ export function editId3v1(tail: Buffer, targets: Set<string>): string[] {
   for (const [name, off, len] of V1Fields) {
     const commentWithTrack = name === "comment" && tail[125] === 0 && tail[126] !== 0;
     const flen = commentWithTrack ? 28 : len;
-    const v = normValue(tail.toString("latin1", off, off + flen).replace(/\0.*$/s, ""));
+    const v = normValue(beforeNul(tail.toString("latin1", off, off + flen)));
     if (!v) continue;
     const hit = [...targets].some((t) => t === v || (v.length >= flen - 2 && v.length >= 4 && t.startsWith(v)));
     if (hit) {
@@ -179,4 +179,10 @@ export function editId3v1(tail: Buffer, targets: Set<string>): string[] {
     }
   }
   return blanked;
+}
+
+/** Text up to the first NUL (C string). */
+function beforeNul(s: string): string {
+  const i = s.indexOf("\0");
+  return i < 0 ? s : s.slice(0, i);
 }

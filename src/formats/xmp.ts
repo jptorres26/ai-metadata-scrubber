@@ -24,7 +24,7 @@ export function removeXmpByValue(xml: string, targets: Set<string>): { xml: stri
   }
   if (removed.length) {
     // XMP inside a packet wrapper is checked without the <?xpacket?> processing instructions.
-    assertWellFormed(out.replace(/<\?xpacket[^>]*\?>/g, "").replace(/\0+$/, ""), "the XMP metadata");
+    assertWellFormed(out.replace(/<\?xpacket[^<>]*\?>/g, "").replace(/\0+$/, ""), "the XMP metadata");
   }
   return { xml: out, removed };
 }
