@@ -38,6 +38,9 @@ test("drag-and-drop path input is cleaned up", () => {
   assert.equal(parsePathInput("& 'C:\\Users\\me\\x.png'", "win32"), "C:\\Users\\me\\x.png");
   assert.equal(parsePathInput("C:\\Users\\me\\x.png", "win32"), "C:\\Users\\me\\x.png"); // backslashes kept on Windows
   assert.equal(parsePathInput("~/Pictures", "linux"), join(homedir(), "Pictures"));
+  assert.equal(parsePathInput("~", "linux"), homedir());
+  // Only Windows reads "\\" as a folder separator.
+  if (process.platform === "win32") assert.equal(parsePathInput("~\\My Photos\\x.png", "win32"), join(homedir(), "My Photos", "x.png"));
 });
 
 test("shown command lines are copy-pasteable", () => {

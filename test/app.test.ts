@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, utimesSync } from "node:fs";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import { brotliCompressSync } from "node:zlib";
@@ -128,5 +128,5 @@ test("app: cache folder follows each system's convention", () => {
   assert.equal(launcher.cacheRoot({ XDG_CACHE_HOME: "/x" }, "linux", "/home/a"), join("/x", "aiscrub"));
   assert.equal(launcher.cacheRoot({}, "linux", "/home/a"), join("/home/a", ".cache", "aiscrub"));
   assert.equal(launcher.cacheRoot({ LOCALAPPDATA: "C:\\L" }, "win32", "C:\\U"), join("C:\\L", "aiscrub"));
-  assert.equal(launcher.cacheRoot({ AISCRUB_CACHE_DIR: "/tmp/z" }, "darwin", "/Users/a"), join("/tmp/z"));
+  assert.equal(launcher.cacheRoot({ AISCRUB_CACHE_DIR: "/tmp/z" }, "darwin", "/Users/a"), resolve("/tmp/z")); // a full path (with a drive letter on Windows)
 });

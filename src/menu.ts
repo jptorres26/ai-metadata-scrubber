@@ -125,7 +125,9 @@ export function parsePathInput(raw: string, platform: NodeJS.Platform = process.
   const quoted = /^(['"])(.*)\1$/.exec(s);
   if (quoted) s = quoted[2]!;
   else if (platform !== "win32") s = s.replace(/\\(.)/g, "$1");
-  if (s === "~" || s.startsWith("~/") || (platform === "win32" && s.startsWith("~\\"))) s = homedir() + s.slice(1);
+  // join() uses this computer's separator, so "~/Pictures" on Windows is C:\Users\me\Pictures.
+  if (s === "~") s = homedir();
+  else if (s.startsWith("~/") || (platform === "win32" && s.startsWith("~\\"))) s = join(homedir(), s.slice(2));
   return s;
 }
 

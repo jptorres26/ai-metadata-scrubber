@@ -133,7 +133,7 @@ test("H: a custom rule with the g flag still matches every tag", () => {
   assert.equal(matchTags(tags, [cr]).length, 2);
 });
 
-test("I: an unreadable folder is reported, the rest is still scanned, and the run is not called clean", { skip: process.getuid?.() === 0 && "root can read any folder" }, async () => {
+test("I: an unreadable folder is reported, the rest is still scanned, and the run is not called clean", { skip: process.platform === "win32" ? "chmod can't lock a folder on Windows" : process.getuid?.() === 0 && "root can read any folder" }, async () => {
   const root = join(dir, "i");
   await mkdir(join(root, "locked"), { recursive: true });
   await mkdir(join(root, "ok"));
