@@ -18,8 +18,18 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { brotliCompressSync, constants as zc } from "node:zlib";
 
-// The Node.js built into the app: the current LTS line. Update with its SHASUMS256.txt check below.
+// The Node.js built into the app: the current LTS line. The SHA-256 of each archive is pinned here,
+// so a changed file on nodejs.org (or on the way) is refused. To update: download the new
+// SHASUMS256.txt.asc, check it with `gpgv --keyring pubring.kbx SHASUMS256.txt.asc` using the keyring
+// from https://github.com/nodejs/release-keys, then copy the five lines below from it.
 const NodeVersion = "26.15.1";
+const NodeArchivePins = {
+  "node-v26.15.1-darwin-arm64.tar.gz": "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515",
+  "node-v26.15.1-darwin-x64.tar.gz": "e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32",
+  "node-v26.15.1-linux-arm64.tar.gz": "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5",
+  "node-v26.15.1-linux-x64.tar.gz": "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd",
+  "node-v26.15.1-win-x64.zip": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+};
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -58,12 +68,11 @@ async function pinnedNode() {
   const dir = join(cache, "node", base);
   const bin = platform === "win32" ? join(dir, "node.exe") : join(dir, "bin", "node");
   if (existsSync(bin)) return { bin, license: join(dir, "LICENSE") };
+  const want = NodeArchivePins[archive];
+  if (!want) die(`No pinned SHA-256 for ${archive}: this system is not supported, or NodeArchivePins needs updating`);
   log(`Downloading Node ${NodeVersion} (${archive}) from nodejs.org...`);
-  const sums = (await download(`https://nodejs.org/dist/v${NodeVersion}/SHASUMS256.txt`)).toString("utf8");
-  const want = sums.split("\n").find((l) => l.trim().endsWith(`  ${archive}`))?.split(/\s+/)[0];
-  if (!want) die(`${archive} is not listed in Node's SHASUMS256.txt`);
   const data = await download(`https://nodejs.org/dist/v${NodeVersion}/${archive}`);
-  if (sha256(data) !== want) die(`${archive} does not match its SHA-256 in SHASUMS256.txt`);
+  if (sha256(data) !== want) die(`${archive} does not match its pinned SHA-256: refusing to use it`);
   mkdirSync(join(cache, "node"), { recursive: true });
   const file = join(cache, "node", archive);
   writeFileSync(file, data);
