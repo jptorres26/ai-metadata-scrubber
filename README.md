@@ -16,7 +16,7 @@ npm ci
 npm run build:app
 ```
 
-This downloads the official Node.js 26 LTS from nodejs.org and checks it against nodejs.org's published SHA-256 list. It also checks the bundled ffmpeg and C2PA library against their pinned SHA-256 (see `src/pins.ts`), builds `release/aiscrub-<system>-<cpu>` (about 200 MB) and runs the app's own `aiscrub doctor` to prove it works. It takes a minute or two. The app is built for the system it's built on. To build for other systems, use the **build-app** workflow on GitHub (Actions tab → build-app → Run workflow); it uses your Actions minutes.
+This downloads the official Node.js 26 LTS from nodejs.org and checks it against the SHA-256 pinned in `scripts/build-app.mjs` (copied from Node's signed checksum list). It also checks the bundled ffmpeg and C2PA library against their pinned SHA-256 (see `src/pins.ts`), builds `release/aiscrub-<system>-<cpu>` (about 200 MB) and runs the app's own `aiscrub doctor` to prove it works. It takes a minute or two. The app is built for the system it's built on. To build for other systems, use the **build-app** workflow on GitHub (Actions tab → build-app → Run workflow). It's free on a public repository; on a private fork it uses your Actions minutes.
 
 **Use it** like the `aiscrub` command:
 
@@ -253,7 +253,7 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `src/scan.ts` | turns ExifTool output into findings |
 | `src/scrubber.ts` | scan, plan, backup, write, verify and roll back |
 | `src/exiftoolConfig.ts` | ExifTool config for the PNG keywords |
-| `src/formats/` | cleaners for formats ExifTool can't write (`documents`, `id3`/`audio`, `ogg`, `riff`, `matroska`, `markup`, `archive`, `ffmpeg`), the PDF rewrite (`pdf`), the C2PA reader (`c2pa`) and the ZIP reader/writer (`zip`) |
+| `src/formats/` | cleaners for formats ExifTool can't write (`documents`, `id3`/`audio`, `ogg`, `riff`, `matroska`, `markup`, `archive`, `ffmpeg`), the PDF rewrite (`pdf`), the C2PA reader (`c2pa`), the ZIP reader/writer (`zip`) and one-pass tag matching for untrusted text (`spans`) |
 | `src/evidence.ts` | `--report`: SHA-256 fingerprints and the HTML/CSV/JSON report |
 | `src/office.ts` | reads the ZIP structure of Word/Excel/PowerPoint files for the `office-build` check (no ExifTool needed) |
 | `src/capabilities.ts` | which formats are writable, C2PA support, format caveats |
@@ -269,6 +269,19 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `aiscrub-ui.command`, `aiscrub-ui.cmd` | double-click launchers for the web page (macOS, Windows) |
 | `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers for the terminal menu (macOS, Windows) |
 | `test/` | `node:test` suites; `formats.test.ts` builds its samples in code (and with ffmpeg) |
-| `.github/workflows/test.yml` | tests on Linux, macOS and Windows with Node 22 and 26. Runs only when started by hand from the Actions tab, because a private repository's runs use your Actions minutes |
-| `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (also by hand only) |
+| `.github/workflows/test.yml` | tests on Linux, macOS and Windows with Node 22 and 26, on every push to `main` and every pull request |
+| `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (started by hand) |
+| `.github/dependabot.yml` | weekly update pull requests for npm packages and the workflows' actions |
 | `test/fixtures/c2pa-CA.jpg` | Content Credentials sample from the [c2pa-rs](https://github.com/contentauth/c2pa-rs) test fixtures (MIT/Apache-2.0) |
+
+## Security
+
+aiscrub reads files from anywhere, so a file that crashes it, hangs it, or slips AI metadata past it is a security bug. Please report those privately: see [SECURITY.md](SECURITY.md), which also lists what aiscrub does to stay safe.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and how to add a rule or a format.
+
+## License
+
+aiscrub is [MIT-licensed](LICENSE). It uses ExifTool (the same terms as Perl: Artistic License or GPL), ffmpeg (GPL-3.0, through `ffmpeg-static`) and the Content Authenticity Initiative's C2PA library (MIT); the standalone app's `THIRD-PARTY-NOTICES.txt` lists every included package and its license.

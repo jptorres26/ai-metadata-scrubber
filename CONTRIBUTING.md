@@ -1,0 +1,48 @@
+# Contributing
+
+Thanks for helping. Bug reports, new detection rules and new file formats are all welcome.
+
+## Setup
+
+You need Node.js 22 or newer and, on macOS or Linux, `perl` (macOS includes it).
+
+```bash
+npm ci
+npm test
+```
+
+`npm test` builds the project and runs every suite. The audio and video tests need ffmpeg; npm
+installs a copy if your system has none. `npm run ui` and `npm run menu` start the web page and the
+terminal menu.
+
+npm 12 and newer run install scripts only for packages approved under `allowScripts` in
+`package.json` (see the README). If you add or upgrade a package that needs one, read its script
+first, then approve it with `npm install-scripts approve <package>`.
+
+## Making a change
+
+- Keep each pull request to one change, with a test that fails without it.
+- Run `npm test` before you push; the same tests run on Linux, macOS and Windows for every pull
+  request.
+- Code that reads file contents must stay linear in the size of its input: no regex with
+  `[\s\S]*?` between two markers, a leading `[ \t]*`, or unanchored lookaheads on untrusted text.
+  Use the helpers in `src/formats/spans.ts`.
+- A cleaner must never change the content itself (pixels, audio, text): only metadata. Tests compare
+  a fingerprint of the content before and after.
+
+## Adding a detection rule
+
+Rules live in `src/rules/builtin.ts`. Give each one a real example of the metadata it matches
+(where the tool writes it, and a sample value), a confidence level, and a test. A rule that can
+also match files people make by hand belongs at `medium` or `low` confidence.
+
+## Updating a pinned binary
+
+`src/pins.ts` (ffmpeg, the C2PA library) and `NodeArchivePins` in `scripts/build-app.mjs` hold the
+SHA-256 of each downloaded file. When you update one, take the new hash from the publisher's signed
+or official checksum list, not from your own download, and say in the pull request where it came
+from.
+
+## Reporting a security problem
+
+Please don't open a public issue: see [SECURITY.md](SECURITY.md).

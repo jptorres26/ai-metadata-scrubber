@@ -1,12 +1,12 @@
 name: test
 
-# Runs only when started by hand (Actions tab > test > Run workflow), because a private
-# repository's runs use the account's Actions minutes, and macOS minutes count 10x.
-# To run on every push and pull request as well, add under "on:":
-#   push:
-#     branches: [main]
-#   pull_request:
+# Runs on every push to main, on every pull request, and by hand (Actions tab > test > Run
+# workflow, where you can pick one system). Public repositories run it for free; a private copy
+# uses the account's Actions minutes (macOS counts 10x).
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       systems:
@@ -14,6 +14,11 @@ on:
         type: choice
         default: all
         options: [all, linux, macos, windows]
+
+# A newer push to the same branch or pull request replaces a run still in progress.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

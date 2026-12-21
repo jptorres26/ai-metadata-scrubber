@@ -1,8 +1,8 @@
 name: build-app
 
 # Builds the standalone app (one executable per system, Node included) and uploads each as an
-# artifact of the run. Started by hand only (Actions tab > build-app > Run workflow), because a
-# private repository's runs use the account's Actions minutes, and macOS minutes count 10x.
+# artifact of the run. Started by hand only (Actions tab > build-app > Run workflow): a build is
+# large, and on a private copy its minutes count against the account (macOS 10x).
 # Each system must be built on that system: npm installs per-system copies of ExifTool, ffmpeg
 # and the C2PA library.
 on:

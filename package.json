@@ -17,6 +17,7 @@
   "files": [
     "dist",
     "README.md",
+    "LICENSE",
     "aiscrub-menu.command",
     "aiscrub-menu.cmd",
     "ui",
@@ -45,6 +46,13 @@
     "typescript": "^5.9.3"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jptorres26/ai-metadata-scrubber.git"
+  },
+  "bugs": "https://github.com/jptorres26/ai-metadata-scrubber/issues",
+  "homepage": "https://github.com/jptorres26/ai-metadata-scrubber#readme",
+  "keywords": ["ai", "metadata", "c2pa", "content-credentials", "exif", "xmp", "iptc", "privacy", "exiftool", "scrubber"],
   "overrides": {
     "unzipper": "^0.12.5"
   },
