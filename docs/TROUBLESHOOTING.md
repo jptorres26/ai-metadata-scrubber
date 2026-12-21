@@ -62,11 +62,11 @@ npm ci
 npm run build
 ```
 
-The double-click launchers (`aiscrub-ui.command`, `.cmd` and the menu ones) do this on every start.
+The launchers in the `macOS`, `Windows` and `Linux` folders do this on every start.
 
 ### `git pull` says local changes would be overwritten
 
-This is usually `package-lock.json`, which `npm install` sometimes rewrites. If you didn't change it on purpose, throw away the local copy and pull again:
+This is usually `package-lock.json`, which `npm install` sometimes rewrites. (Older launchers ran `npm install`; the current ones run `npm ci`, which doesn't.) If you didn't change it on purpose, throw away the local copy and pull again:
 
 ```bash
 git checkout package-lock.json
@@ -84,9 +84,17 @@ Check what's changed first with `git status`. Don't discard changes you made on 
 
 `.DS_Store` files (macOS Finder) are ignored by the project and never block a pull.
 
-### macOS won't open `aiscrub-ui.command` or `aiscrub-menu.command`
+### macOS won't open `macOS/aiscrub-ui.command` or `macOS/aiscrub-menu.command`
 
 macOS blocks downloaded scripts the first time. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
+
+### The launchers in the project's top folder are gone
+
+They moved into one folder per system: `macOS/`, `Windows/` and `Linux/`. They work the same way. If you made a shortcut or alias to an old one, point it at the new file.
+
+### Linux: double-clicking `aiscrub-ui.sh` opens it in a text editor
+
+Most Linux file managers open scripts instead of running them. Run it in a terminal instead: `sh Linux/aiscrub-ui.sh` from the project folder, or with its full path from anywhere.
 
 ### The launcher window says `Node.js is not installed`
 

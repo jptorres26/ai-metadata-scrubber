@@ -18,11 +18,12 @@
     "dist",
     "README.md",
     "LICENSE",
-    "aiscrub-menu.command",
-    "aiscrub-menu.cmd",
     "ui",
-    "aiscrub-ui.command",
-    "aiscrub-ui.cmd"
+    "macOS",
+    "Windows",
+    "Linux",
+    "scripts/launch.sh",
+    "scripts/launch.cmd"
   ],
   "engines": {
     "node": ">=22"

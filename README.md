@@ -53,9 +53,10 @@ With no arguments, or when double-clicked, it opens the step-by-step menu. You c
 
 1. Install [Node.js](https://nodejs.org) version 22 or newer (one time only).
 2. Download this project and unzip it. On GitHub: **Code → Download ZIP**.
-3. Double-click the launcher for your system:
-   - **Mac:** `aiscrub-ui.command`. The first time, macOS may say it can't be opened. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
-   - **Windows:** `aiscrub-ui.cmd`. If Windows SmartScreen appears, click **More info → Run anyway**.
+3. Open the folder for your system (`macOS`, `Windows` or `Linux`) and start the web page launcher:
+   - **Mac:** double-click `macOS/aiscrub-ui.command`. The first time, macOS may say it can't be opened. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14 and earlier, right-click the file, choose **Open**, then **Open** again.
+   - **Windows:** double-click `Windows\aiscrub-ui.cmd`. If Windows SmartScreen appears, click **More info → Run anyway**.
+   - **Linux:** in a terminal, run `sh Linux/aiscrub-ui.sh` from the project folder (or give its full path from anywhere).
 
 The first launch sets itself up, which takes about a minute and needs an internet connection. Then your browser opens the aiscrub page. Keep the small terminal window open while you use it; closing it stops aiscrub.
 
@@ -75,7 +76,7 @@ The page runs only on your own computer (`127.0.0.1`) and nothing is uploaded to
 If you prefer a terminal window to a browser, the menu asks questions one at a time, and pressing Enter on its own picks the suggested answer.
 
 1. Steps 1 and 2 above.
-2. Double-click `aiscrub-menu.command` (Mac) or `aiscrub-menu.cmd` (Windows). The same first-run notes as above apply.
+2. Start `macOS/aiscrub-menu.command` (Mac), `Windows\aiscrub-menu.cmd` (Windows) or `sh Linux/aiscrub-menu.sh` (Linux). The same first-run notes as above apply.
 
 From a terminal, the same menu opens with `aiscrub` on its own, with `aiscrub menu`, or with `npm run menu`.
 
@@ -278,8 +279,8 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `src/doctor.ts` | `aiscrub doctor`: checks Node, ExifTool, Perl, ffmpeg and the C2PA reader |
 | `src/pins.ts` | SHA-256 of the prebuilt ffmpeg and C2PA binaries that npm downloads |
 | `src/app/launcher.cts`, `scripts/build-app.mjs` | the standalone app: its start-up code (unpacks and checks the bundled files) and its build |
-| `aiscrub-ui.command`, `aiscrub-ui.cmd` | double-click launchers for the web page (macOS, Windows) |
-| `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers for the terminal menu (macOS, Windows) |
+| `macOS/`, `Windows/`, `Linux/` | each system's launchers for the web page (`aiscrub-ui`) and the menu (`aiscrub-menu`): `.command` to double-click on macOS, `.cmd` on Windows, `.sh` to run in a Linux terminal |
+| `scripts/launch.sh`, `scripts/launch.cmd` | what those launchers run: set up with `npm ci` when needed, rebuild, start |
 | `test/` | `node:test` suites; `formats.test.ts` builds its samples in code (and with ffmpeg) |
 | `.github/workflows/test.yml` | tests on Linux, macOS and Windows with Node 22 and 26, on every push to `main` and every pull request |
 | `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (started by hand, or by `release.yml`) and checks each one: `doctor`, then scan, clean and restore on a sample |

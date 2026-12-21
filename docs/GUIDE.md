@@ -227,15 +227,15 @@ To type `aiscrub` from anywhere, run `npm link` (on macOS and Linux it may need 
 - **Expected:** `npm ci` ends with `added … packages` and `found 0 vulnerabilities`, and `doctor` ends with `Everything aiscrub needs is working.`
 - **With npm 12 or newer:** `npm ci` runs two packages' install scripts because `package.json` approves them (`allowScripts`). If npm says a script was blocked, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#npm-says-an-install-script-was-blocked).
 
-**Double-click launchers** in the project folder set everything up on first use, and rebuild on every start:
+**Launchers:** the project has one folder per system. Its files set everything up on first use (with `npm ci`, which never changes `package-lock.json`), and rebuild on every start:
 
-| | Web page | Menu |
-|---|---|---|
-| macOS | `aiscrub-ui.command` | `aiscrub-menu.command` |
-| Windows | `aiscrub-ui.cmd` | `aiscrub-menu.cmd` |
-| Linux | `sh aiscrub-ui.command` (in a terminal) | `sh aiscrub-menu.command` |
+| Folder | Web page | Menu | How to start |
+|---|---|---|---|
+| `macOS/` | `aiscrub-ui.command` | `aiscrub-menu.command` | double-click |
+| `Windows/` | `aiscrub-ui.cmd` | `aiscrub-menu.cmd` | double-click |
+| `Linux/` | `aiscrub-ui.sh` | `aiscrub-menu.sh` | in a terminal: `sh Linux/aiscrub-ui.sh` |
 
-The first time on macOS, the system may refuse to open a `.command` file. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+They work from wherever they're started, as long as they stay in their folder inside the project. The first time on macOS, the system may refuse to open a `.command` file. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
 ## 4. Check the setup
 

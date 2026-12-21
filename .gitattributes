@@ -1,0 +1,5 @@
+# Windows batch files must keep CRLF line endings; store them exactly as committed.
+*.cmd -text
+# Shell scripts must keep LF line endings, or macOS and Linux can't run them.
+*.sh text eol=lf
+*.command text eol=lf
