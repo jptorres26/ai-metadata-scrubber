@@ -1,0 +1,15 @@
+# Weekly pull requests for npm packages and for the GitHub Actions used by the workflows
+# (they are pinned to commit SHAs; Dependabot updates the SHA and its version comment).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
