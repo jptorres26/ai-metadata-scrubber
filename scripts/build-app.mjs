@@ -5,12 +5,13 @@
  *
  *   --node <path>       use this Node (>= 25.5) instead of downloading the pinned release
  *   --allow-unpinned    build even if ffmpeg or the C2PA library differ from their pinned SHA-256
- *   --no-smoke          skip running the built app's `doctor` at the end
+ *   --no-smoke          skip checking the built app at the end (`doctor`, then scan, clean,
+ *                       scan again and restore on a copy of test/fixtures/c2pa-CA.jpg)
  *
  * Output: release/aiscrub-<os>-<arch>[.exe], its .sha256, and THIRD-PARTY-NOTICES.txt.
  * Each system is built on that system (npm installs per-system binaries).
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -279,12 +280,54 @@ async function main() {
     try {
       execFileSync(out, ["doctor"], { stdio: "inherit", env: { ...process.env, AISCRUB_CACHE_DIR: tmpCache } });
     } catch {
+      rmSync(tmpCache, { recursive: true, force: true });
       die("the built app's doctor check failed: see above");
+    }
+    let failed;
+    try {
+      smokeRun(out, tmpCache);
+    } catch (err) {
+      failed = err instanceof Error ? err.message : String(err);
     } finally {
       rmSync(tmpCache, { recursive: true, force: true });
     }
+    if (failed) die(failed);
   }
   log("Done.");
+}
+
+/**
+ * Runs the built app on a copy of a real C2PA sample: scan must find it (exit 1), clean must
+ * remove it (exit 0), a second scan must find nothing (exit 0), and restore must bring back the
+ * original byte for byte. This exercises ExifTool, Perl, the C2PA reader and backups on this system.
+ */
+function smokeRun(app, cacheDir) {
+  const sample = join(root, "test", "fixtures", "c2pa-CA.jpg");
+  if (!existsSync(sample)) {
+    log("Skipping the scan/clean check: test/fixtures/c2pa-CA.jpg is not here.");
+    return;
+  }
+  const work = mkdtempSync(join(tmpdir(), "aiscrub-sample-"));
+  const file = join(work, "sample.jpg");
+  try {
+    cpSync(sample, file);
+    const steps = [
+      ["scan", [file], 1],
+      ["clean", ["--yes", file], 0],
+      ["scan", [file], 0],
+      ["restore", ["--yes", file], 0],
+    ];
+    for (const [cmd, rest, want] of steps) {
+      log(`Checking the app: aiscrub ${cmd} (expect exit code ${want})...`);
+      const r = spawnSync(app, [cmd, ...rest], { stdio: "inherit", env: { ...process.env, AISCRUB_CACHE_DIR: cacheDir } });
+      if (r.error) throw new Error(`the built app could not run ${cmd}: ${r.error.message}`);
+      if (r.status !== want) throw new Error(`the built app's ${cmd} check ended with exit code ${r.status}, expected ${want}: see above`);
+    }
+    if (!readFileSync(file).equals(readFileSync(sample))) throw new Error("the built app's restore did not bring back the original file");
+    log("The app found, removed and restored the sample's Content Credentials.");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 main().catch((err) => die(err instanceof Error ? err.stack ?? err.message : String(err)));

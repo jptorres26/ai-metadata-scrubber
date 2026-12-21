@@ -12,7 +12,7 @@ import { exiftoolPath } from "exiftool-vendored";
 import type { ScrubberOptions } from "./config.js";
 import { toolVersion } from "./evidence.js";
 import { loadC2pa } from "./formats/c2pa.js";
-import { bundledFfmpeg, ffmpegVersion, sha256File, systemFfmpeg } from "./formats/ffmpeg.js";
+import { bundledFfmpeg, ffmpegInstallHint, ffmpegVersion, sha256File, systemFfmpeg } from "./formats/ffmpeg.js";
 import { C2paPins, FfmpegPins, platformKey } from "./pins.js";
 import { bold, dim, green, red, yellow } from "./report.js";
 import { Scrubber } from "./scrubber.js";
@@ -139,13 +139,13 @@ async function ffmpegCheck(options: ScrubberOptions): Promise<Check> {
       source: "bundled",
       detail:
         `Using the bundled copy (SHA-256 checked). It is an older release, so for the latest security fixes ` +
-        `install ffmpeg (macOS: \`brew install ffmpeg\`); it is then used automatically.${sys ? ` (${sys} is there but would not run.)` : ""}`,
+        `install ffmpeg (${ffmpegInstallHint()}); it is then used automatically.${sys ? ` (${sys} is there but would not run.)` : ""}`,
     };
   }
   return {
     name: "ffmpeg",
     status: "error",
-    detail: `No usable ffmpeg: ${bundledText}. Audio/video formats such as AIFF, WMA and MPEG-TS can't be cleaned. Install ffmpeg (macOS: \`brew install ffmpeg\`).`,
+    detail: `No usable ffmpeg: ${bundledText}. Audio/video formats such as AIFF, WMA and MPEG-TS can't be cleaned. Install ffmpeg (${ffmpegInstallHint()}).`,
   };
 }
 

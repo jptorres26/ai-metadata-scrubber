@@ -43,6 +43,15 @@ SHA-256 of each downloaded file. When you update one, take the new hash from the
 or official checksum list, not from your own download, and say in the pull request where it came
 from.
 
+## Making a release
+
+1. Set the new version in `package.json` (`npm version 0.2.0 --no-git-tag-version`), commit and push to `main`.
+2. Tag that commit and push the tag: `git tag v0.2.0` then `git push origin v0.2.0`.
+3. The **release** workflow checks that the tag matches `package.json`, builds and tests the app on all five systems, and creates a **draft** release with the five files, `SHA256SUMS.txt` and each system's `THIRD-PARTY-NOTICES`.
+4. Open the draft on the Releases page, read it, and click **Publish** when it looks right. Nothing is public before that.
+
+If you change what users do or see, update [docs/GUIDE.md](docs/GUIDE.md) and, for new messages, [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 ## Reporting a security problem
 
 Please don't open a public issue: see [SECURITY.md](SECURITY.md).

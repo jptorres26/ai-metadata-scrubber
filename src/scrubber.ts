@@ -11,7 +11,7 @@ import {
   archiveDepth, currentArchiveDepth, extractMember, ffmpegStrip, FfmpegExtensions, FfmpegOnlyExtensions, locateFfmpeg, handlerFor, HandlerGroups,
   Handlers, loadArchive, MaxArchiveDepth, members, MemberSep, tempDir, UnsupportedLayout,
 } from "./formats/index.js";
-import type { FfmpegInfo } from "./formats/ffmpeg.js";
+import { ffmpegInstallHint, type FfmpegInfo } from "./formats/ffmpeg.js";
 import { purgePdf } from "./formats/pdf.js";
 import { readC2paExtra } from "./formats/c2pa.js";
 import { AiPngKeywords, BuiltinCategories, BuiltinRules } from "./rules/builtin.js";
@@ -220,7 +220,7 @@ export class Scrubber {
     if (!writable && this.options.formatCleaners && FfmpegOnlyExtensions.has(ext)) {
       notes.push(
         "No working ffmpeg was found (the bundled copy is missing or failed its check), so this format can't be cleaned. " +
-          "Run `aiscrub doctor` to see why, or install ffmpeg (macOS: `brew install ffmpeg`, Windows: `winget install ffmpeg`).",
+          `Run \`aiscrub doctor\` to see why, or install ffmpeg (${ffmpegInstallHint()}).`,
       );
     }
     const officeRule = this.activeRules.find((r) => r.detector === "office-structure");

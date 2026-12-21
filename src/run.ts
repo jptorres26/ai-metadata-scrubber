@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline/promises";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { exists } from "./backup.js";
 import { PixelWatermarkNote } from "./capabilities.js";
@@ -198,6 +199,7 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     const evidence: EvidenceEntry[] = [];
     const reportPath = v.report;
     let exit = 0;
+    let noBackup = 0;
 
     if (command === "scan") {
       const failed = (f: string, err: unknown): FileScan => ({ file: f, writable: false, exifWritable: false, findings: [], notes: [], error: errText(err) });
@@ -241,8 +243,14 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
         if (!v.json && (r.status !== "nothing-found" || v["no-recursive"])) process.stdout.write(formatClean(r) + "\n");
       }
     } else {
+      // Files named on the command line always get a line; untouched files found in a folder don't.
+      const sfx = scrubber.options.backupSuffix;
+      const named = new Set(paths.map((p) => resolve(p.endsWith(sfx) ? p.slice(0, -sfx.length) : p)));
       for await (const r of mapOrdered(files, n, (f) => scrubber.restoreFile(f, v["delete-backup"]))) {
-        if (r.status === "no-backup" && !v["no-recursive"]) continue; // silence for unmodified files in a tree
+        if (r.status === "no-backup") {
+          noBackup++;
+          if (!v["no-recursive"] && !named.has(resolve(r.file))) continue;
+        }
         results.push(r);
         if (r.status === "error") exit = 2;
         if (!v.json) process.stdout.write(formatRestore(r) + "\n");
@@ -273,13 +281,27 @@ export async function runCli(argv: string[], hooks: RunHooks = {}): Promise<numb
     }
     if (v.json) {
       process.stdout.write(JSON.stringify({ command, results, skipped }, null, 2) + "\n");
-    } else if (command !== "restore") {
+    } else if (command === "restore") {
+      process.stdout.write(restoreSummary(results as RestoreResult[], noBackup, scrubber.options.backupSuffix) + "\n");
+    } else {
       process.stdout.write(summary(command, results as (FileScan | FileCleanResult)[]) + "\n");
     }
     return exit;
   } finally {
     await scrubber.end();
   }
+}
+
+function restoreSummary(results: RestoreResult[], noBackup: number, suffix: string): string {
+  const restored = results.filter((r) => r.status === "restored").length;
+  const errors = results.filter((r) => r.status === "error").length;
+  if (restored === 0 && errors === 0) {
+    return `\nNothing restored: no backups found. Backups are made by clean and sit next to each file as <name>${suffix}.`;
+  }
+  const parts = [`${restored} restored`];
+  if (errors) parts.push(`${errors} could not be restored`);
+  if (noBackup) parts.push(`${noBackup} had no backup (never changed by clean, or already restored with --delete-backup)`);
+  return `\n${parts.join(", ")}.`;
 }
 
 function summary(command: string, results: (FileScan | FileCleanResult)[]): string {

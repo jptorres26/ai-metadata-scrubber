@@ -4,7 +4,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
-import { compareVersions, FfmpegPins, runDoctor } from "../dist/index.js";
+import { compareVersions, ffmpegInstallHint, FfmpegPins, runDoctor } from "../dist/index.js";
 import { tempDir } from "./helpers.js";
 
 const run = promisify(execFile);
@@ -64,7 +64,15 @@ test("ffmpeg: with none installed, the bundled copy is used after its hash check
   const row = ffmpegRow(report);
   assert.equal(row["source"], "bundled", row["detail"]);
   assert.equal(row["status"], "warn");
+  assert.ok(row["detail"]!.includes(ffmpegInstallHint()), `the advice names this system's install command: ${row["detail"]}`);
   assert.equal(code, 0);
+});
+
+test("ffmpeg install advice names each system's own installer", () => {
+  assert.equal(ffmpegInstallHint("darwin"), "`brew install ffmpeg`");
+  assert.equal(ffmpegInstallHint("win32"), "`winget install ffmpeg`");
+  assert.match(ffmpegInstallHint("linux"), /sudo apt install ffmpeg/);
+  assert.doesNotMatch(ffmpegInstallHint("linux"), /brew|winget/);
 });
 
 test("ffmpeg: a bundled binary that doesn't match its pin is refused", { skip: (!unix || !pinned) && "needs a pinned platform" }, async () => {

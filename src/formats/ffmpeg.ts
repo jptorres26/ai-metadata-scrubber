@@ -45,6 +45,14 @@ async function isExecutable(p: string): Promise<boolean> {
   }
 }
 
+/** How to install a current ffmpeg on this system, as a short phrase for messages. */
+export function ffmpegInstallHint(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "darwin") return "`brew install ffmpeg`";
+  if (platform === "win32") return "`winget install ffmpeg`";
+  if (platform === "linux") return "Debian/Ubuntu: `sudo apt install ffmpeg`; Fedora: `sudo dnf install ffmpeg-free`";
+  return "your system's package manager";
+}
+
 export async function sha256File(file: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);

@@ -1,0 +1,97 @@
+name: release
+
+# When a version tag such as v0.2.0 is pushed, builds the standalone app for every system and
+# attaches the five files, their checksums and the license notices to a DRAFT GitHub release.
+# A draft is visible only to people with write access to the repository: nothing becomes public
+# until someone opens it on the Releases page, reads it and clicks Publish.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must match package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="v$(node -p 'require("./package.json").version')"
+          if [ "$TAG" != "$want" ]; then
+            echo "::error::Tag $TAG does not match the version in package.json ($want). Update package.json, commit, and tag that commit."
+            exit 1
+          fi
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build-app.yml
+    with:
+      systems: all
+    permissions:
+      contents: read
+
+  publish:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: aiscrub-*
+          path: artifacts
+      - name: Check every file against its checksum and collect them
+        run: |
+          set -euo pipefail
+          mkdir out
+          count=0
+          for dir in artifacts/aiscrub-*/; do
+            target="$(basename "$dir")"
+            target="${target#aiscrub-}"
+            (cd "$dir" && sha256sum --check --strict aiscrub-*.sha256)
+            cp "$dir"/aiscrub-* out/
+            cp "$dir/THIRD-PARTY-NOTICES.txt" "out/THIRD-PARTY-NOTICES-$target.txt"
+            count=$((count + 1))
+          done
+          if [ "$count" -ne 5 ]; then echo "::error::Expected 5 systems, got $count"; exit 1; fi
+          cat out/*.sha256 > out/SHA256SUMS.txt
+          ls -l out
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<NOTES
+          Standalone aiscrub $TAG: one file per system, with Node.js, ExifTool, ffmpeg and the Content Credentials reader included.
+
+          | System | File |
+          |---|---|
+          | macOS, Apple silicon (M1 and later) | \`aiscrub-macos-arm64\` |
+          | macOS, Intel | \`aiscrub-macos-x64\` |
+          | Windows 10/11, 64-bit | \`aiscrub-windows-x64.exe\` |
+          | Linux, x86-64 | \`aiscrub-linux-x64\` |
+          | Linux, ARM64 | \`aiscrub-linux-arm64\` |
+
+          Setup, first run and what to do about security warnings: [How-to guide](https://github.com/$REPO/blob/$TAG/docs/GUIDE.md). If something goes wrong: [Troubleshooting](https://github.com/$REPO/blob/$TAG/docs/TROUBLESHOOTING.md).
+
+          - **macOS:** the app isn't signed with an Apple Developer ID. After downloading, run \`chmod +x aiscrub-macos-*\` and \`xattr -d com.apple.quarantine aiscrub-macos-*\` once.
+          - **Linux:** run \`chmod +x aiscrub-linux-*\` once. ExifTool needs Perl (\`sudo apt install perl\` if \`aiscrub doctor\` says it's missing).
+          - **Windows:** the app isn't code-signed, so SmartScreen may warn the first time: **More info → Run anyway**.
+          - **Check the download:** \`SHA256SUMS.txt\` lists each file's SHA-256.
+          - **Licenses:** \`THIRD-PARTY-NOTICES-<system>.txt\` lists every included package and its license. The bundled ffmpeg is GPL-licensed; pass that file on if you give the app to others.
+          NOTES
+          gh release create "$TAG" out/* --repo "$REPO" --draft --verify-tag --title "aiscrub $TAG" --notes-file notes.md

@@ -4,9 +4,20 @@
 It is a command-line tool built on a TypeScript library, and it uses [`exiftool-vendored`](https://github.com/photostructure/exiftool-vendored.js), which bundles ExifTool.
 For formats ExifTool can only read (Office, OpenDocument, EPUB, SVG, HTML, MP3, FLAC, Ogg, WAV, AVI, MKV, ZIP), aiscrub has its own cleaners, and it rewrites PDFs so removed values are really gone.
 
+**New here?** The [how-to guide](docs/GUIDE.md) walks through installing on macOS, Windows and Linux, then checking, cleaning and undoing, step by step. If something goes wrong, see [troubleshooting](docs/TROUBLESHOOTING.md).
+
 ## No setup at all: the standalone app
 
 The app is one file that includes everything aiscrub needs: Node.js, ExifTool, ffmpeg and the Content Credentials reader. Nothing else needs installing (on macOS and Linux it uses the system's own Perl, which macOS always includes).
+
+| System | File |
+|---|---|
+| macOS, Apple silicon | `aiscrub-macos-arm64` |
+| macOS, Intel | `aiscrub-macos-x64` |
+| Windows 10/11, 64-bit | `aiscrub-windows-x64.exe` |
+| Linux x86-64 / ARM64 (glibc) | `aiscrub-linux-x64` / `aiscrub-linux-arm64` |
+
+**Download it** from the Releases page once a release is published (with `SHA256SUMS.txt`), or from a run of the **build-app** workflow (Actions tab, kept 14 days). Then follow [the guide's first-run steps](docs/GUIDE.md#23-first-run) for your system: on macOS and Linux that's `chmod +x` once, plus `xattr -d com.apple.quarantine` on macOS, and on Windows **More info → Run anyway** if SmartScreen warns.
 
 **Build it on your own computer** (needs Node 22+ once, for the build only):
 
@@ -16,7 +27,7 @@ npm ci
 npm run build:app
 ```
 
-This downloads the official Node.js 26 LTS from nodejs.org and checks it against the SHA-256 pinned in `scripts/build-app.mjs` (copied from Node's signed checksum list). It also checks the bundled ffmpeg and C2PA library against their pinned SHA-256 (see `src/pins.ts`), builds `release/aiscrub-<system>-<cpu>` (about 200 MB) and runs the app's own `aiscrub doctor` to prove it works. It takes a minute or two. The app is built for the system it's built on. To build for other systems, use the **build-app** workflow on GitHub (Actions tab → build-app → Run workflow). It's free on a public repository; on a private fork it uses your Actions minutes.
+This downloads the official Node.js 26 LTS from nodejs.org and checks it against the SHA-256 pinned in `scripts/build-app.mjs` (copied from Node's signed checksum list). It also checks the bundled ffmpeg and C2PA library against their pinned SHA-256 (see `src/pins.ts`), builds `release/aiscrub-<system>-<cpu>` (about 150–200 MB), then tests the new app: `aiscrub doctor`, then scan, clean, scan again and restore on a sample image with Content Credentials. It takes a minute or two. The app is built for the system it's built on. To build for other systems, use the **build-app** workflow on GitHub (Actions tab → build-app → Run workflow). It's free on a public repository; on a private fork it uses your Actions minutes.
 
 **Use it** like the `aiscrub` command:
 
@@ -35,7 +46,7 @@ This downloads the official Node.js 26 LTS from nodejs.org and checks it against
 With no arguments, or when double-clicked, it opens the step-by-step menu. You can move the file anywhere, for example to `/usr/local/bin/aiscrub`.
 
 - **First start** unpacks the app's files once (about 170 MB, about 2 seconds) into `~/Library/Caches/aiscrub` (macOS), `~/.cache/aiscrub` (Linux) or `%LOCALAPPDATA%\aiscrub` (Windows), checking every file's SHA-256. Later starts take a fraction of a second. If a file there is changed or deleted, the next start unpacks it again. Folders from older builds are removed after a week unused. `AISCRUB_CACHE_DIR` picks another folder.
-- **Downloaded from GitHub** (a workflow artifact), macOS blocks it at first because it isn't signed with an Apple Developer ID. Unzip it, then run `xattr -d com.apple.quarantine aiscrub-macos-arm64` once. An app you built yourself isn't affected.
+- **Downloaded from GitHub** (a release or a workflow artifact): downloads lose the "runnable" permission, so on macOS and Linux run `chmod +x` on the file once. macOS also blocks it at first because it isn't signed with an Apple Developer ID: run `xattr -d com.apple.quarantine aiscrub-macos-arm64` once. Windows SmartScreen may warn because the `.exe` isn't code-signed: **More info → Run anyway**. An app you built yourself isn't affected.
 - **Licenses:** the build writes `release/THIRD-PARTY-NOTICES.txt` listing every included package and its license. The bundled ffmpeg is GPL-licensed; if you give the app to other people, give them that file too.
 
 ## Easiest way with Node installed: the web page
@@ -75,8 +86,9 @@ What would you like to do?
   3) Remove ALL metadata  keeps only rotation and colour profile
   4) Undo: put the original files back  from the backups
   5) Show what it looks for
-  6) Quit
-Choose 1-6 [Enter = 1]:
+  6) Check that everything works  ExifTool, ffmpeg, Content Credentials reader
+  7) Quit
+Choose 1-7 [Enter = 1]:
 ```
 
 - **Choosing files:** when it asks which file or folder, drag it into the window and press Enter. You can add more than one.
@@ -106,7 +118,7 @@ npm link        # optional: puts `aiscrub` on your PATH
 
 A global `npm i -g exiftool-vendored` doesn't help here. Node never loads global packages through `import`, so this project installs its own copy, and your global one stays as it is.
 
-To run the tests, run `npm test`. It should end with `# fail 0`. One test is skipped when run as root.
+To run the tests, run `npm test`. It should report `fail 0`. One test is skipped when run as root.
 
 ## What it detects
 
@@ -270,7 +282,9 @@ ExifTool reads unknown PNG text keywords but can only delete them once they are 
 | `aiscrub-menu.command`, `aiscrub-menu.cmd` | double-click launchers for the terminal menu (macOS, Windows) |
 | `test/` | `node:test` suites; `formats.test.ts` builds its samples in code (and with ffmpeg) |
 | `.github/workflows/test.yml` | tests on Linux, macOS and Windows with Node 22 and 26, on every push to `main` and every pull request |
-| `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (started by hand) |
+| `.github/workflows/build-app.yml` | builds the standalone app for the chosen systems (started by hand, or by `release.yml`) and checks each one: `doctor`, then scan, clean and restore on a sample |
+| `.github/workflows/release.yml` | on a version tag (`v1.2.3`), builds all five apps and attaches them to a **draft** release |
+| `docs/GUIDE.md`, `docs/TROUBLESHOOTING.md` | the how-to guide and the troubleshooting guide |
 | `.github/dependabot.yml` | weekly update pull requests for npm packages and the workflows' actions |
 | `test/fixtures/c2pa-CA.jpg` | Content Credentials sample from the [c2pa-rs](https://github.com/contentauth/c2pa-rs) test fixtures (MIT/Apache-2.0) |
 

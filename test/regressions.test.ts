@@ -179,6 +179,21 @@ test("restore copies the files in a folder by their backups too", async () => {
   assert.match(flat.stdout, /no backup .*y\.png/);
 });
 
+test("restore says so when there is nothing to undo, and names files given without a backup", async () => {
+  const sub = join(dir, "restore-nothing");
+  await mkdir(sub);
+  const f = await put(sub, "never-cleaned.png", aiPng());
+  const byFile = await run(["restore", f]);
+  assert.match(byFile.stdout, /no backup .*never-cleaned\.png/);
+  assert.match(byFile.stdout, /Nothing restored: no backups found/);
+  const byFolder = await run(["restore", sub]);
+  assert.match(byFolder.stdout, /Nothing restored: no backups found/);
+  const g = await put(sub, "cleaned.png", aiPng());
+  await s.cleanFile(g);
+  const mixed = await run(["restore", sub]);
+  assert.match(mixed.stdout, /1 restored, 1 had no backup/);
+});
+
 test("scan looks inside subfolders by default; --no-recursive stays at the top", async () => {
   const top = join(dir, "depth");
   await mkdir(join(top, "inner"), { recursive: true });

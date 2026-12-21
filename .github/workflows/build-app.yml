@@ -1,8 +1,9 @@
 name: build-app
 
 # Builds the standalone app (one executable per system, Node included) and uploads each as an
-# artifact of the run. Started by hand only (Actions tab > build-app > Run workflow): a build is
-# large, and on a private copy its minutes count against the account (macOS 10x).
+# artifact of the run. Started by hand (Actions tab > build-app > Run workflow), or by the release
+# workflow when a version tag is pushed: a build is large, and on a private copy its minutes count
+# against the account (macOS 10x).
 # Each system must be built on that system: npm installs per-system copies of ExifTool, ffmpeg
 # and the C2PA library.
 on:
@@ -13,6 +14,12 @@ on:
         type: choice
         default: macos-arm64
         options: [all, macos-arm64, macos-x64, linux-x64, linux-arm64, windows-x64]
+  workflow_call:
+    inputs:
+      systems:
+        description: "Which systems to build for (all, or one name from the list above)"
+        type: string
+        default: all
 
 permissions:
   contents: read
